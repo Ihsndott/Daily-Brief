@@ -1,0 +1,34 @@
+@import "tailwindcss" source(none);
+@source "./";
+@source "../components";
+
+html {
+  scroll-padding-top: var(--public-header-height, 0px);
+}
+
+.breaking-news-viewport {
+  container-type: inline-size;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+@supports (width: 1cqw) {
+  @media (prefers-reduced-motion: no-preference) {
+    .breaking-news-viewport:not(:has(:focus-visible)) {
+      overflow-x: hidden;
+    }
+
+    .breaking-news-viewport:not(:has(:focus-visible)) .breaking-news-track {
+      animation: breaking-news-scroll 15s linear infinite alternate;
+    }
+
+    .breaking-news-viewport:hover .breaking-news-track {
+      animation-play-state: paused;
+    }
+  }
+}
+
+@keyframes breaking-news-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(min(0px, calc(100cqw - 100%))); }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "daily-brief",
+  "author": "Fathima Ihsana(ihsnf19@gmail.com)",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "test": "node --test tests/*.test.js",
+    "test:browser": "playwright test",
+    "check:assets": "node scripts/check-assets.js",
+    "test:smoke": "node scripts/smoke.js",
+    "db:check": "node --env-file=.env.local scripts/check-db.js",
+    "admin:create": "node --env-file=.env.local scripts/create-admin.js",
+    "email:test": "node --env-file=.env.local scripts/test-email.js"
+  },
+  "dependencies": {
+    "@fortawesome/fontawesome-svg-core": "^7.0.0",
+    "@fortawesome/free-brands-svg-icons": "^7.3.1",
+    "@fortawesome/free-solid-svg-icons": "^7.3.1",
+    "@fortawesome/react-fontawesome": "^3.5.0",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/react": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
+    "bcryptjs": "^3.0.3",
+    "htmlparser2": "^12.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.11.4",
+    "next": "^16.4.6",
+    "nodemailer": "^10.2.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sanitize-html": "^2.18.2",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.0",
+    "@tailwindcss/postcss": "^4.3.3",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.4.6",
+    "tailwindcss": "^4.3.3"
+  }
+}

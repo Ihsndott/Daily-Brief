@@ -1,0 +1,33 @@
+import { test, expect } from "@playwright/test";
+
+test("compiled article routes support create/edit/submit, private visibility, admin reads and deletion using isolated storage", async ({ request }) => {
+  const login = await request.post("/api/auth/login", { data: { email: "writer@example.test", password: "Browser-test-password-123" } });
+  expect(login.status()).toBe(200);
+  const writerHeaders = { Authorization: `Bearer ${(await login.json()).token}` };
+  const content = { title: "A route-level article test", summary: "A summary used only in isolated HTTP verification.", content: "This test article exists only in memory on the isolated local test server and is never saved to production.", category: "Technology" };
+  expect((await request.post("/api/articles", { data: content })).status()).toBe(401);
+  const created = await request.post("/api/articles", { data: content, headers: writerHeaders });
+  expect(created.status()).toBe(201);
+  const { article } = await created.json();
+  expect(article.status).toBe("draft");
+  expect((await request.get(`/api/articles/${article.id}`)).status()).toBe(404);
+  const ownList = await request.get("/api/articles?category=Technology&limit=1", { headers: writerHeaders });
+  expect((await ownList.json()).articles[0].id).toBe(article.id);
+  expect((await request.get("/api/articles?status=draft")).status()).toBe(403);
+  expect((await request.get("/api/articles/bad-id")).status()).toBe(400);
+  expect((await request.patch(`/api/articles/${article.id}`, { data: { title: "Updated route-level article" }, headers: writerHeaders })).status()).toBe(200);
+  expect((await request.patch(`/api/articles/${article.id}`, { data: { status: "published" }, headers: writerHeaders })).status()).toBe(403);
+  const submitted = await request.post(`/api/articles/${article.id}/submit`, { headers: writerHeaders });
+  expect(submitted.status()).toBe(200);
+  expect((await submitted.json()).article.status).toBe("pending_review");
+  expect((await request.post(`/api/articles/${article.id}/submit`, { headers: writerHeaders })).status()).toBe(409);
+  expect((await request.delete(`/api/articles/${article.id}`, { headers: writerHeaders })).status()).toBe(409);
+  const adminLogin = await request.post("/api/auth/login", { data: { email: "admin@example.test", password: "Browser-test-password-123" } });
+  const adminHeaders = { Authorization: `Bearer ${(await adminLogin.json()).token}` };
+  expect((await request.post("/api/articles", { data: content, headers: adminHeaders })).status()).toBe(403);
+  const adminDetail = await request.get(`/api/articles/${article.id}`, { headers: adminHeaders });
+  expect(adminDetail.status()).toBe(200);
+  expect((await adminDetail.json()).article.content).toBe(content.content);
+  expect((await request.delete(`/api/articles/${article.id}`, { headers: adminHeaders })).status()).toBe(200);
+  expect((await request.get(`/api/articles/${article.id}`, { headers: adminHeaders })).status()).toBe(404);
+});
