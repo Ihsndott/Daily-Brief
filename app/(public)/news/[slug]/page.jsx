@@ -68,7 +68,7 @@ export default async function NewsArticlePage({ params }) {
   return <main className="mx-auto max-w-6xl px-4 py-8 text-[#071B3B] sm:px-6 md:py-12">
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structured).replace(/</g, "\\u003c") }} />
     <article className="overflow-hidden rounded-xl border border-[#DCE6F1] bg-white shadow-sm">
-      <header className="mx-auto max-w-4xl space-y-4 px-5 py-7 md:px-10 md:py-10">
+      <header className="mx-auto max-w-4xl space-y-4 px-4 py-6 sm:px-5 md:px-10 md:py-10">
         <Link href={`/${article.category.toLowerCase()}`} className="text-xs font-bold uppercase tracking-wide text-[#E7192D] hover:underline">{article.category}</Link>
         <h1 className="text-3xl font-bold leading-tight [overflow-wrap:anywhere] sm:text-4xl lg:text-5xl" style={{ fontFamily: "Georgia, serif" }}>{article.title}</h1>
         <p className="text-base leading-relaxed text-[#304867] [overflow-wrap:anywhere] md:text-lg">{article.summary}</p>
@@ -76,17 +76,17 @@ export default async function NewsArticlePage({ params }) {
       </header>
       <figure>
         <NewsImage src={article.featuredImage} alt={article.title} eager className="aspect-video w-full" />
-        {article.imageAttribution && <figcaption className="px-5 py-2 text-right text-xs text-[#536782] [overflow-wrap:anywhere]">{article.imageAttribution}</figcaption>}
+        {article.imageAttribution && <figcaption className="px-4 py-2 text-right text-xs leading-5 text-[#456080] [overflow-wrap:anywhere] sm:px-5">{article.imageAttribution}</figcaption>}
       </figure>
       {/* The published detail query allowlists markup, including legacy stored articles. */}
-      <div data-article-content className="mx-auto max-w-4xl whitespace-pre-line px-5 py-8 text-base leading-8 text-[#172F4E] [overflow-wrap:anywhere] md:px-10 md:text-lg [&_a]:text-[#174A8B] [&_a]:underline [&_h1]:mb-4 [&_h1]:mt-8 [&_h1]:text-3xl [&_h1]:font-bold [&_h2]:mb-3 [&_h2]:mt-7 [&_h2]:text-2xl [&_h2]:font-bold [&_h3]:mb-2 [&_h3]:mt-6 [&_h3]:text-xl [&_h3]:font-bold [&_li]:my-1 [&_ol]:mb-5 [&_ol]:list-decimal [&_ol]:pl-7 [&_p]:mb-5 [&_ul]:mb-5 [&_ul]:list-disc [&_ul]:pl-7"
+      <div data-article-content className="mx-auto box-content max-w-[72ch] whitespace-pre-line px-4 py-6 text-base leading-7 text-[#172F4E] [overflow-wrap:anywhere] sm:px-5 md:px-8 md:py-8 md:text-lg md:leading-8 [&_a]:text-[#174A8B] [&_a]:underline [&_h1]:mb-4 [&_h1]:mt-8 [&_h1]:text-3xl [&_h1]:font-bold [&_h2]:mb-3 [&_h2]:mt-7 [&_h2]:text-2xl [&_h2]:font-bold [&_h3]:mb-2 [&_h3]:mt-6 [&_h3]:text-xl [&_h3]:font-bold [&_li]:my-1 [&_ol]:mb-5 [&_ol]:list-decimal [&_ol]:pl-7 [&_p]:mb-5 [&_ul]:mb-5 [&_ul]:list-disc [&_ul]:pl-7"
         dangerouslySetInnerHTML={{ __html: article.content }} />
     </article>
     <section aria-labelledby="related-news-heading" className="mt-8">
       <h2 id="related-news-heading" className="mb-5 border-l-4 border-[#E7192D] pl-4 text-2xl font-bold" style={{ fontFamily: "Georgia, serif" }}>Related {article.category} News</h2>
       {related?.length ? <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {related.map(item => <NewsCard key={item.id} article={item} />)}
-      </div> : <NewsState>{relatedUnavailable ? "Related news is temporarily unavailable." : "No related articles yet."}</NewsState>}
+      </div> : <NewsState empty={!relatedUnavailable}>{relatedUnavailable ? "Related news is temporarily unavailable." : "No related articles yet."}</NewsState>}
     </section>
   </main>;
 }

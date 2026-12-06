@@ -7,6 +7,10 @@ import nodemailer from "nodemailer";
 import User from "../../models/User.js";
 import Subscriber from "../../models/Subscriber.js";
 import Campaign from "../../models/NewsletterCampaign.js";
+import ArticleAnalysis from "../../models/ArticleAnalysis.js";
+import RateLimit from "../../models/RateLimit.js";
+import { rateLimitCollection } from "./rate-limit-collection.js";
+import { analysisModelFixture } from "./analysis-store.js";
 import { createNewsletterStores } from "./newsletter-store.js";
 import "./article-store.js";
 
@@ -55,6 +59,9 @@ User.findOneAndUpdate = async (query, update) => {
 const stores = createNewsletterStores();
 Object.assign(Subscriber, stores.subscribers.model);
 Object.assign(Campaign, stores.campaigns.model);
+Object.assign(ArticleAnalysis, analysisModelFixture());
+RateLimit.init = async () => RateLimit;
+Object.assign(RateLimit.collection, rateLimitCollection());
 fs.writeFileSync(".tmp-browser-newsletter.jsonl", "");
 nodemailer.createTransport = options => ({ sendMail: async mail => {
   if (options.disableFileAccess) fs.appendFileSync(".tmp-browser-newsletter.jsonl", `${JSON.stringify(mail)}\n`);

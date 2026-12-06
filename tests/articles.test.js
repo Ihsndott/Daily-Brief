@@ -69,13 +69,13 @@ function fixture() {
     find: filter => query(() => rows.filter(row => matches(row, filter))),
     findOne: filter => query(() => rows.find(row => matches(row, filter)) || null),
     countDocuments: async filter => rows.filter(row => matches(row, filter)).length,
-    findOneAndUpdate: (filter, update) => query(async () => {
+    findOneAndUpdate: (filter, update, options) => query(async () => {
       state.lastFilter = filter; state.lastUpdate = update;
       await state.beforeWrite?.();
       const row = rows.find(row => matches(row, filter));
       if (!row) return null;
       if (update.$set.slug) duplicate(update.$set.slug, row._id);
-      Object.assign(row, update.$set, { updatedAt: new Date() }); state.writes++; return row;
+      Object.assign(row, update.$set, options?.timestamps === false ? {} : { updatedAt: new Date() }); state.writes++; return row;
     }),
     findOneAndDelete: filter => query(async () => {
       state.lastFilter = filter;
@@ -210,6 +210,63 @@ test("editorial requests, resubmission, approval and publication enforce version
   assert.equal(published.article.adminFeedback, undefined);
   assert.equal(published.article.reviewedBy, undefined);
   assert.equal(published.article.reviewedAt, undefined);
+});
+
+test("approval reversal records the acting admin, preserves the article, and permits a fresh editorial decision", async () => {
+  const { api, seed, state } = fixture();
+  const approvedVersion = new Date(Date.now() + 1000);
+  const row = seed("approved", writerId, { updatedAt: approvedVersion, reviewedBy: otherId, reviewedAt: new Date(0), submittedAt: new Date(0) });
+  const before = structuredClone(row);
+  const admin = tokenFor(adminId, "Admin");
+  const run = (action, version, token = admin, extra = {}) =>
+    api[action](request("POST", { expectedUpdatedAt: version.toISOString(), ...extra }, token), context(articleId));
+  assert.equal((await run("revokeApproval", approvedVersion, tokenFor())).status, 403);
+  assert.equal((await run("revokeApproval", new Date(0))).status, 409);
+  assert.equal((await run("revokeApproval", approvedVersion, admin, { feedback: "Override feedback" })).status, 400);
+  assert.equal(state.writes, 0);
+  const response = await run("revokeApproval", approvedVersion);
+  assert.equal(response.status, 200);
+  const { article, message } = await response.json();
+  assert.equal(message, "Article approval revoked successfully. The article has been returned to Pending Review.");
+  assert.equal(article.status, "pending_review");
+  assert.equal(article.reviewedBy, adminId);
+  assert.equal(article.reviewedAt, article.updatedAt);
+  const pendingVersion = new Date(article.updatedAt);
+  assert.ok(pendingVersion > approvedVersion);
+  for (const key of ["content", "author", "adminFeedback", "submittedAt", "publishedAt", "title", "slug"]) assert.deepEqual(row[key], before[key]);
+  assert.equal((await api.detail(request(), context(articleId))).status, 404);
+  assert.equal((await run("revokeApproval", pendingVersion)).status, 409);
+  assert.equal((await run("approve", approvedVersion)).status, 409);
+  assert.equal((await run("approve", pendingVersion)).status, 200);
+  assert.ok(row.updatedAt > pendingVersion);
+  assert.equal((await run("publish", approvedVersion)).status, 409);
+  assert.equal((await run("publish", row.updatedAt)).status, 200);
+  assert.equal((await run("revokeApproval", row.updatedAt)).status, 409);
+});
+
+test("approval reversal rejects unauthorized and ineligible requests and races atomically with publication", async () => {
+  const admin = tokenFor(adminId, "Admin");
+  const version = new Date(0);
+  const body = { expectedUpdatedAt: version.toISOString() };
+  const { api, seed } = fixture();
+  assert.equal((await api.revokeApproval(request("POST", body), context(articleId))).status, 401);
+  assert.equal((await api.revokeApproval(request("POST", body, tokenFor(adminId, "Admin", { expiresIn: -1 })), context(articleId))).status, 401);
+  assert.equal((await api.revokeApproval(request("POST", {}, admin), context(articleId))).status, 400);
+  assert.equal((await api.revokeApproval(request("POST", body, admin), context("bad-id"))).status, 400);
+  assert.equal((await api.revokeApproval(request("POST", body, admin), context(articleId))).status, 404);
+  const row = seed("draft", writerId, { updatedAt: version });
+  for (const status of ARTICLE_STATUSES.filter(status => status !== "approved")) {
+    row.status = status;
+    assert.equal((await api.revokeApproval(request("POST", body, admin), context(articleId))).status, 409);
+  }
+  for (const second of ["publish", "revokeApproval"]) {
+    const { api: concurrent, seed: create, state } = fixture();
+    create("approved", writerId, { updatedAt: version });
+    const responses = await Promise.all(["revokeApproval", second].map(action =>
+      concurrent[action](request("POST", body, admin), context(articleId))));
+    assert.deepEqual(responses.map(result => result.status).sort(), [200, 409]);
+    assert.equal(state.writes, 1);
+  }
 });
 
 test("concurrent editorial decisions produce one winner and rejection remains locked", async () => {

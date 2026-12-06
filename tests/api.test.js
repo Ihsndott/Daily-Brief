@@ -4,6 +4,8 @@ import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { createApi } from "../lib/api.js";
+import { createSessionRestore } from "../lib/restore-session.js";
+import { sessionDeadline } from "../lib/session-policy.js";
 
 const secret = "test-only-secret-never-use-in-production";
 const adminId = "111111111111111111111111";
@@ -11,7 +13,7 @@ const journalistId = "222222222222222222222222";
 const password = "A-safe-test-password-123";
 const storedPassword = await bcrypt.hash(password, 12);
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
-const tokenFor = (id = adminId, role = "Admin", options = {}) => jwt.sign({ userId: id, role }, secret, { expiresIn: "2h", ...options });
+const tokenFor = (id = adminId, role = "Admin", options = {}) => jwt.sign({ userId: id, role }, secret, { expiresIn: 3600, ...options });
 function request(body, token, method = "POST") {
   return new Request("http://localhost:3000/api/test", { method, headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(method !== "GET" ? { body: JSON.stringify(body) } : {}) });
 }
@@ -49,16 +51,46 @@ function fixture() {
   return { api, users, sent, state };
 }
 
-test("login preserves response, normalized email, bcrypt verification and two-hour JWT", async () => {
+test("both roles receive a one-hour JWT and matching secure cookie", async () => {
   const { api } = fixture();
-  const response = await api.login(request({ email: " ADMIN@example.test ", password }));
-  assert.equal(response.status, 200);
-  const data = await response.json();
-  assert.equal(data.user.role, "Admin");
-  assert.equal(data.user.password, undefined);
-  const payload = jwt.verify(data.token, secret);
-  assert.equal(payload.exp - payload.iat, 7200);
-  assert.match(response.headers.get("set-cookie"), /HttpOnly; SameSite=Lax; Max-Age=7200; Secure/);
+  for (const [email, role] of [[" ADMIN@example.test ", "Admin"], ["writer@example.test", "Journalist"]]) {
+    const response = await api.login(request({ email, password }));
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.user.role, role);
+    assert.equal(data.user.password, undefined);
+    const payload = jwt.verify(data.token, secret);
+    assert.equal(payload.exp - payload.iat, 3600);
+    assert.equal(sessionDeadline(data.token), payload.exp * 1000);
+    assert.match(response.headers.get("set-cookie"), /^dailyBriefSession=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=3600; Secure$/);
+    assert.doesNotThrow(() => jwt.verify(data.token, secret, { clockTimestamp: payload.exp - 1 }));
+    assert.throws(() => jwt.verify(data.token, secret, { clockTimestamp: payload.exp }), { name: "TokenExpiredError" });
+  }
+});
+
+test("tab restore requires a same-origin POST and returns the existing verified token without renewing the cookie", async () => {
+  const { api } = fixture();
+  let token = tokenFor();
+  let cookieReads = 0;
+  const restore = createSessionRestore({ readCookie: async () => { cookieReads++; return token; }, authenticateToken: api.authenticateToken });
+  const headers = { Origin: "http://localhost:3000", "Sec-Fetch-Site": "same-origin", "X-Daily-Brief-Session": "restore" };
+  const call = overrides => restore(new Request("http://localhost:3000/api/auth/session", { method: "POST", headers: { ...headers, ...overrides } }));
+  for (const overrides of [{ Origin: "https://other.invalid" }, { Origin: "null" }, { "Sec-Fetch-Site": "same-site" }, { "X-Daily-Brief-Session": "" }]) {
+    assert.equal((await call(overrides)).status, 403);
+  }
+  assert.equal(cookieReads, 0);
+  for (const [id, role] of [[adminId, "Admin"], [journalistId, "Journalist"]]) {
+    token = tokenFor(id, role);
+    const response = await call({});
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("set-cookie"), null);
+    assert.deepEqual(await response.json(), { token, role });
+  }
+  token = tokenFor(adminId, "Admin", { expiresIn: -1 });
+  assert.equal((await call({})).status, 401);
+  token = undefined;
+  assert.equal((await call({})).status, 401);
 });
 
 test("login validates input and denies invalid, inactive and unapproved accounts", async () => {
@@ -152,7 +184,10 @@ test("password setup rejects invalid/expired tokens, enforces length and consume
 
 test("malformed JSON is a controlled 400 and internal failures do not leak secrets", async () => {
   const { api } = fixture();
-  assert.equal((await api.login(new Request("http://localhost/api/auth/login", { method: "POST", body: "{" }))).status, 400);
+  assert.equal((await api.login(new Request("http://localhost/api/auth/login", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: "{",
+  }))).status, 400);
+  assert.equal((await api.login(new Request("http://localhost/api/auth/login", { method: "POST", body: "{}" }))).status, 415);
   assert.equal((await api.login(request(null))).status, 400);
   const failingApi = createApi({ User: {}, bcrypt, jwt, connectDB: async () => { throw Error("secret-database-URI"); }, env: {} });
   const response = await failingApi.login(request({ email: "a@example.test", password }));

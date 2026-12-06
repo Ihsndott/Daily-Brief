@@ -1,4 +1,6 @@
 export async function POST(request) {
+  const site = request.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin") return Response.json({ message: "Invalid request origin" }, { status: 403 });
   const origin = request.headers.get("origin");
   // Next's internal request URL can use localhost while the browser uses
   // 127.0.0.1 or a reverse-proxy host. Validate against the incoming Host.

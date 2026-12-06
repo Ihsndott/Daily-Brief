@@ -1,12 +1,15 @@
 "use client";
 
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import ArticleList, { ArticleTable } from "./ArticleList";
 import { articleButton, articlePanel, primaryArticleButton } from "./article-ui";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useDashboardSession } from "@/components/auth/useDashboardSession";
+import SessionWarning from "@/components/auth/SessionWarning";
+import DashboardProfileMenu from "@/components/layout/DashboardProfileMenu";
+import { DashboardStatistics, dashboardAction } from "@/components/layout/dashboard-ui";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faNewspaper,
@@ -24,7 +27,7 @@ import {
   faRobot,
   faMessage,
   faPlus,
-  faShieldHalved
+  faSpellCheck
 } from "@fortawesome/free-solid-svg-icons";
 
 const menuItems = [
@@ -56,7 +59,7 @@ const metrics = [
 ];
 
 function JournalistDashboard({ year }) {
-  const router = useRouter();
+  const { request, logout, warning } = useDashboardSession("Journalist", "The article service could not be reached. Please try again.");
   const [activeMenu, setActiveMenu] = useState("Dashboard");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [headerSearch, setHeaderSearch] = useState("");
@@ -67,41 +70,6 @@ function JournalistDashboard({ year }) {
   const [overview, setOverview] = useState(null);
   const [overviewError, setOverviewError] = useState("");
   const [overviewReload, setOverviewReload] = useState(0);
-
-  const endSession = useCallback(() => {
-    sessionStorage.removeItem("journalistToken");
-    sessionStorage.removeItem("adminToken");
-    router.replace("/login");
-    router.refresh();
-  }, [router]);
-
-  const request = useCallback(async (path, { method = "GET", body, signal, headers } = {}) => {
-    const token = sessionStorage.getItem("journalistToken");
-    if (!token) {
-      endSession();
-      throw Object.assign(new Error("Please sign in to continue."), { status: 401 });
-    }
-    let response;
-    try {
-      response = await fetch(path, {
-        method, signal, cache: "no-store",
-        headers: { ...headers, Authorization: `Bearer ${token}`, ...(body && { "Content-Type": "application/json" }) },
-        body: body && JSON.stringify(body),
-      });
-    } catch (error) {
-      if (error.name === "AbortError") throw error;
-      throw new Error("The article service could not be reached. Please try again.");
-    }
-    if (response.status === 401) {
-      endSession();
-      throw Object.assign(new Error("Your session has expired. Please sign in again."), { status: 401 });
-    }
-    const payload = await response.json().catch(() => null);
-    if (!response.ok || !payload) {
-      throw Object.assign(new Error(payload?.message || "Could not complete the article request."), { status: response.status });
-    }
-    return payload;
-  }, [endSession]);
 
   useEffect(() => {
     if (activeMenu !== "Dashboard") return;
@@ -130,13 +98,10 @@ function JournalistDashboard({ year }) {
 
   async function handleLogout() {
     try {
-      const response = await fetch("/api/auth/logout", { method: "POST" });
-      if (!response.ok) throw new Error();
+      await logout();
     } catch {
       setNotice("Unable to log out. Please try again.");
-      return;
     }
-    endSession();
   }
 
   function handleMenuClick(label, search = "") {
@@ -222,7 +187,7 @@ function JournalistDashboard({ year }) {
   return (
     <div className="min-h-screen bg-[#F4F8FC] text-[#071B3B]">
       {/* Top navigation */}
-      <header className="sticky top-0 z-30 flex h-[68px] items-center justify-between border-b border-white/10 bg-[#071B3B] px-4 text-white shadow-sm sm:px-6 lg:px-8">
+      <header aria-label="Journalist dashboard" className="sticky top-0 z-30 flex h-[68px] items-center justify-between border-b border-white/10 bg-[#071B3B] px-4 text-white shadow-sm sm:px-6 lg:px-8">
         <div className="flex items-center gap-3">
           <button
             onClick={() => setMobileMenuOpen(true)}
@@ -256,9 +221,7 @@ function JournalistDashboard({ year }) {
             </button>
           </form>
 
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#DCE6F1] text-xs font-bold text-[#071B3B]">
-            JR
-          </div>
+          <DashboardProfileMenu initials="JR" role="Journalist" onLogout={handleLogout} />
         </div>
       </header>
 
@@ -294,8 +257,9 @@ function JournalistDashboard({ year }) {
         )}
 
         {/* Dashboard content */}
-        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <main className="min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+          <SessionWarning visible={warning} />
+          <div className="mb-4 flex flex-col justify-between gap-3 sm:mb-7 sm:flex-row sm:items-center sm:gap-4">
             <div>
               <p className="mb-2 text-xs font-bold uppercase tracking-[0.15em] text-[#E7192D]">Journalist Workspace</p>
               <h1 className="text-2xl font-bold sm:text-3xl" style={{ fontFamily: "Georgia, serif" }}>
@@ -331,27 +295,13 @@ function JournalistDashboard({ year }) {
               {overviewError} <button className="ml-2 font-semibold underline" onClick={() => handleMenuClick("Dashboard")}>Reload overview</button>
             </div>}
             {!overview && !overviewError && <p role="status" className="mb-5 text-sm">Loading article overview…</p>}
-            <section aria-label="Article statistics" className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {metrics.map(([label, key, icon, colors]) => (
-                <div key={key} className={`${articlePanel} p-5`}>
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <h2 className="text-sm font-medium text-[#536782]">{label}</h2>
-                      <p className="mt-3 text-3xl font-bold tracking-tight">{overview?.values[key] ?? "—"}</p>
-                    </div>
-                    <span className={`flex h-11 w-11 items-center justify-center rounded-lg ${colors}`}>
-                      <FontAwesomeIcon icon={icon} className="text-lg" />
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </section>
+            <DashboardStatistics metrics={metrics} valueFor={key => overview?.values[key]} />
 
             <div className="grid grid-cols-1 items-start gap-6 2xl:grid-cols-[minmax(0,1.8fr)_minmax(280px,0.85fr)]">
               <section className={`${articlePanel} overflow-hidden`}>
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E0E8F2] p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E0E8F2] p-3 sm:p-5">
                   <h2 className="text-lg font-bold" style={{ fontFamily: "Georgia, serif" }}>My Recent Articles</h2>
-                  <button onClick={() => handleMenuClick("My Articles")} className={articleButton}>View All <FontAwesomeIcon icon={faArrowRight} /></button>
+                  <button onClick={() => handleMenuClick("My Articles")} className={`${dashboardAction} gap-2`}>View All <FontAwesomeIcon icon={faArrowRight} /></button>
                 </div>
                 {overview && (overview.recent.length ? <ArticleTable articles={overview.recent} onOpen={handleOpen} />
                   : <p className="p-5 text-sm text-[#536782]">You haven&apos;t created any articles yet.</p>)}
@@ -397,19 +347,19 @@ function JournalistDashboard({ year }) {
                   <div className="flex items-start gap-3 rounded-lg bg-[#F4F8FC] p-3">
                     <FontAwesomeIcon icon={faNewspaper} className="mt-1 text-[#174A8B]" />
                     <div>
-                      <p className="text-xs font-semibold">Generate News</p>
+                      <p className="text-xs font-semibold">Headlines and summaries</p>
                       <p className="mt-1 text-[11px] leading-5 text-[#7185A2]">
-                        Prepare a draft using reliable source references.
+                        Suggest headlines, summaries and a category from your draft.
                       </p>
                     </div>
                   </div>
 
                   <div className="flex items-start gap-3 rounded-lg bg-[#F4F8FC] p-3">
-                    <FontAwesomeIcon icon={faShieldHalved} className="mt-1 text-[#174A8B]" />
+                    <FontAwesomeIcon icon={faSpellCheck} className="mt-1 text-[#174A8B]" />
                     <div>
-                      <p className="text-xs font-semibold">Check Sources</p>
+                      <p className="text-xs font-semibold">Grammar and spelling</p>
                       <p className="mt-1 text-[11px] leading-5 text-[#7185A2]">
-                        Review facts and references before submission.
+                        Review grammar, spelling and punctuation corrections individually.
                       </p>
                     </div>
                   </div>
@@ -426,9 +376,7 @@ function JournalistDashboard({ year }) {
                 </div>
 
                 <button
-                  onClick={() =>
-                    setNotice("NewsSense tools will be connected after the article workflow is implemented.")
-                  }
+                  onClick={() => handleMenuClick("Create Article")}
                   className="mt-5 w-full rounded-lg border border-[#E7192D] px-4 py-3 text-xs font-semibold text-[#E7192D] transition hover:bg-[#E7192D] hover:text-white"
                 >
                   Open NewsSense <FontAwesomeIcon icon={faArrowRight} className="ml-2" />

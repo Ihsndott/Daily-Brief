@@ -16,8 +16,6 @@ export function proxy(request) {
   if (!destination) {
     const headers = new Headers(request.headers);
     headers.delete("x-daily-brief-category");
-    headers.delete("x-daily-brief-workspace");
-    if (/^\/(?:admin|journalist)(?:\/|$)/.test(pathname)) headers.set("x-daily-brief-workspace", "1");
     const category = categoryPaths.get(pathname);
     if (category) headers.set("x-daily-brief-category", category);
     return NextResponse.next({ request: { headers } });

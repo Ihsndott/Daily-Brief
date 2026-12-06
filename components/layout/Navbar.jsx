@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faNewspaper, faBars, faXmark, faSearch } from "@fortawesome/free-solid-svg-icons";
+import { faNewspaper, faBars, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { ARTICLE_CATEGORIES } from "@/lib/article-fields";
 
 const sections = [["Home", "/"], ...ARTICLE_CATEGORIES.map(category => [category, `/${category.toLowerCase()}`])];
@@ -59,7 +59,6 @@ export default function Navbar() {
           {sectionLinks()}
         </div>
         <div className="flex shrink-0 items-center gap-2 xl:gap-3">
-          <FontAwesomeIcon icon={faSearch} className="text-lg sm:text-xl xl:text-2xl" aria-hidden="true" />
           <div className="hidden items-center gap-2 xl:flex">{actionLinks}</div>
           <button type="button" ref={toggle} onClick={() => setMobileOpen(value => !value)} aria-expanded={mobileOpen}
             aria-controls={mobileOpen ? "mobile-navigation" : undefined}

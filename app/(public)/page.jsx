@@ -72,7 +72,7 @@ async function HomepageNews() {
           </h2>
           {latest.length ? <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {latest.map(article => <CompactNewsCard key={article.id} article={article} />)}
-          </div> : <NewsState>{failed ? "News is temporarily unavailable. Please try again shortly." : "No published articles yet."}</NewsState>}
+          </div> : <NewsState empty={!failed}>{failed ? "News is temporarily unavailable. Please try again shortly." : "No published articles yet."}</NewsState>}
         </section>
         <aside className="rounded-lg bg-[#EDF3F9] p-4">
           {latest.length > 0 && <>

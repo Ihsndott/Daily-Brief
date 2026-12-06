@@ -21,32 +21,55 @@ async function login(page, email) {
   await page.locator('main form button[type="submit"]').click();
 }
 
-test("admin role routing, live article overview, journalist listing/invitation and logout", async ({ page }) => {
+test("admin role routing, live overview, journalist invitation, account activation and logout", async ({ browser, page }) => {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.setViewportSize({ width: 1440, height: 1000 });
   await login(page, "admin@example.test");
   await expect(page).toHaveURL(/\/admin\/dashboard$/);
   await expect(page.getByText("Admin Workspace", { exact: true })).toBeVisible();
+  for (const label of ["Dashboard", "News Submissions", "Published News", "Journalists", "Newsletter"]) {
+    await expect(page.getByRole("button", { name: label, exact: true })).toBeVisible();
+  }
+  for (const label of ["AI Drafts", "Categories", "NewsSense Settings"]) {
+    await expect(page.getByRole("button", { name: label, exact: true })).toHaveCount(0);
+  }
   await page.screenshot({ path: ".recovery/verification/admin-desktop.png", fullPage: true });
   expect(await page.evaluate(() => Boolean(sessionStorage.getItem("adminToken")))).toBe(true);
   await page.goto("/journalist/dashboard");
   await expect(page).toHaveURL(/\/admin\/dashboard$/);
   await page.getByRole("button", { name: "Journalists", exact: true }).click();
-  await expect(page.getByText("writer@example.test", { exact: true })).toBeVisible();
+  await expect(page.getByText("writer@example.test", { exact: true }).filter({ visible: true })).toBeVisible();
   await page.getByRole("button", { name: /Add Journalist/i }).click();
   const form = page.locator("form").filter({ has: page.locator('input[type="email"]') }).first();
   await form.locator('input[type="text"]').fill("Invited Test Writer");
   await form.locator('input[type="email"]').fill("invited@example.test");
   await form.locator('button[type="submit"]').click();
-  await expect(page.getByText("invited@example.test", { exact: true })).toBeVisible();
+  await expect(page.getByText("invited@example.test", { exact: true }).filter({ visible: true })).toBeVisible();
   // Mail was captured by the explicit fake SMTP preload, never sent.
   const mail = JSON.parse(fs.readFileSync(".tmp-browser-mail.json", "utf8"));
   expect(mail.to).toBe("invited@example.test");
   const setupUrl = mail.text.split("\n").find(line => line.startsWith("http"));
   const token = new URL(setupUrl).searchParams.get("token");
-  const activate = await page.request.post("/api/journalists/set-password", { data: { token, password } });
-  expect(activate.status()).toBe(200);
+  const invited = await browser.newPage();
+  try {
+    await invited.route("https://fonts.googleapis.com/**", route => route.abort());
+    await invited.route("https://fonts.gstatic.com/**", route => route.abort());
+    await invited.goto(setupUrl);
+    await invited.getByLabel("New password", { exact: true }).fill(password);
+    await invited.getByLabel("Confirm password", { exact: true }).fill("A different password");
+    await invited.getByRole("button", { name: "Set Password" }).click();
+    await expect(invited.locator("form").getByRole("alert")).toHaveText("Passwords do not match.");
+    await invited.getByLabel("Confirm password", { exact: true }).fill(password);
+    await invited.getByRole("button", { name: "Set Password" }).click();
+    await expect(invited.locator("form").getByRole("status")).toContainText("Password created successfully");
+    await expect(invited).toHaveURL(/\/login$/);
+    await login(invited, "invited@example.test");
+    await expect(invited).toHaveURL(/\/journalist\/dashboard$/);
+    await expect(invited.getByRole("heading", { name: "Recent Articles" })).toBeVisible();
+  } finally {
+    await invited.close();
+  }
   expect((await page.request.post("/api/journalists/set-password", { data: { token, password } })).status()).toBe(400);
   await page.getByRole("button", { name: "Dashboard", exact: true }).click();
   await expect(page.getByRole("region", { name: "Article statistics" }).getByRole("heading")).toHaveCount(7);

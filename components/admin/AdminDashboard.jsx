@@ -1,22 +1,23 @@
 "use client";
 
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { AdminArticleList, AdminArticleOverview, AdminArticleReview } from "./AdminArticles";
 import AdminNewsletter from "./AdminNewsletter";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useDashboardSession } from "@/components/auth/useDashboardSession";
+import SessionWarning from "@/components/auth/SessionWarning";
+import DashboardProfileMenu from "@/components/layout/DashboardProfileMenu";
+import { dashboardAction, dashboardCard, dashboardCardList, dashboardCardMeta } from "@/components/layout/dashboard-ui";
+import { articleDate } from "@/components/journalist/article-ui";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faNewspaper,
   faGaugeHigh,
   faFileLines,
-  faRobot,
   faCircleCheck,
   faUsers,
-  faLayerGroup,
   faEnvelope,
-  faGear,
   faBars,
   faXmark,
   faMagnifyingGlass,
@@ -28,18 +29,20 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 
 const menuItems = [
-  { label: "Dashboard", icon: faGaugeHigh, path: "/admin/dashboard" },
-  { label: "News Submissions", icon: faFileLines, path: "/admin/submissions" },
-  { label: "AI Drafts", icon: faRobot, path: "/admin/ai-drafts" },
-  { label: "Published News", icon: faCircleCheck, path: "/admin/published" },
-  { label: "Journalists", icon: faUsers, path: "/admin/journalists" },
-  { label: "Categories", icon: faLayerGroup, path: "/admin/categories" },
-  { label: "Newsletter", icon: faEnvelope, path: "/admin/subscribers" },
-  { label: "NewsSense Settings", icon: faGear, path: "/admin/newssense" },
+  { label: "Dashboard", icon: faGaugeHigh },
+  { label: "News Submissions", icon: faFileLines },
+  { label: "Published News", icon: faCircleCheck },
+  { label: "Journalists", icon: faUsers },
+  { label: "Newsletter", icon: faEnvelope },
 ];
 
+function JournalistStatus({ journalist }) {
+  const color = journalist.invitationStatus === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700";
+  return <span className={`inline-block rounded-full px-3 py-1 text-xs font-semibold ${color}`}>{journalist.invitationStatus}</span>;
+}
+
 function AdminDashboard({ today, currentTime, year }) {
-  const router = useRouter();
+  const { request: articleRequest, logout, warning } = useDashboardSession("Admin", "The editorial service could not be reached. Please try again.");
 
   const [activeMenu, setActiveMenu] = useState("Dashboard");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -52,34 +55,16 @@ function AdminDashboard({ today, currentTime, year }) {
   const [journalistLoading, setJournalistLoading] = useState(false);
   const [journalistSearch, setJournalistSearch] = useState("");
   const [journalistError, setJournalistError] = useState("");
+  const matchingJournalists = journalists.filter(({ name, email }) =>
+    `${name} ${email}`.toLowerCase().includes(journalistSearch.toLowerCase()));
 
   
-const API_URL = "";
-
 const fetchJournalists = async () => {
-  const token = sessionStorage.getItem("adminToken");
-
-  if (!token) {
-    setJournalistError("Please log in again as Admin.");
-    return;
-  }
-
   try {
     setJournalistLoading(true);
     setJournalistError("");
 
-    const response = await fetch(`${API_URL}/api/journalists`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.message || "Failed to load journalists.");
-    }
-
+    const data = await articleRequest("/api/journalists");
     setJournalists(data.journalists || []);
   } catch (error) {
     setJournalistError(error.message);
@@ -92,33 +77,16 @@ const handleAddJournalist = async (event) => {
   event.preventDefault();
   setJournalistError("");
 
-  const token = sessionStorage.getItem("adminToken");
-
-  if (!token) {
-    setJournalistError("Please log in again as Admin.");
-    return;
-  }
-
   try {
     setJournalistLoading(true);
 
-    const response = await fetch(`${API_URL}/api/journalists/invite`, {
+    const data = await articleRequest("/api/journalists/invite", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
+      body: {
         name: journalistName.trim(),
         email: journalistEmail.trim(),
-      }),
+      },
     });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.message || "Could not invite journalist.");
-    }
 
     setJournalistName("");
     setJournalistEmail("");
@@ -137,16 +105,10 @@ const handleAddJournalist = async (event) => {
 
   const handleLogout = async () => {
     try {
-      const response = await fetch("/api/auth/logout", { method: "POST" });
-      if (!response.ok) throw new Error();
+      await logout();
     } catch {
       setNotice("Unable to log out. Please try again.");
-      return;
     }
-    sessionStorage.removeItem("adminToken");
-    sessionStorage.removeItem("journalistToken");
-    router.replace("/login");
-    router.refresh();
   };
 
   const [selectedArticle, setSelectedArticle] = useState(null);
@@ -157,33 +119,6 @@ const handleAddJournalist = async (event) => {
   const [authorRetry, setAuthorRetry] = useState(0);
   const editorialScreen = ["Dashboard", "News Submissions", "Published News"].includes(activeMenu);
 
-  const articleRequest = useCallback(async (path, { method = "GET", body, signal } = {}) => {
-    const token = sessionStorage.getItem("adminToken");
-    let response;
-    if (token) {
-      try {
-        response = await fetch(path, {
-          method, signal, cache: "no-store",
-          headers: { Authorization: `Bearer ${token}`, ...(body && { "Content-Type": "application/json" }) },
-          body: body && JSON.stringify(body),
-        });
-      } catch (error) {
-        if (error.name === "AbortError") throw error;
-        throw new Error("The editorial service could not be reached. Please try again.");
-      }
-    }
-    if (!response || response.status === 401) {
-      sessionStorage.removeItem("adminToken");
-      router.replace("/login");
-      router.refresh();
-      throw Object.assign(new Error("Please sign in again to continue."), { status: 401 });
-    }
-    const result = await response.json().catch(() => null);
-    if (!response.ok || !result) {
-      throw Object.assign(new Error(result?.message || "Could not complete this request."), { status: response.status });
-    }
-    return result;
-  }, [router]);
 
   useEffect(() => {
     if (!editorialScreen) return;
@@ -206,7 +141,7 @@ const handleAddJournalist = async (event) => {
   }
 
   function editorialChanged(message) {
-    setNotice(`${message}.`);
+    setNotice(message.endsWith(".") ? message : `${message}.`);
     setArticleRevision(value => value + 1);
   }
   const sidebar = (
@@ -272,7 +207,7 @@ const handleAddJournalist = async (event) => {
   return (
     <div className="min-h-screen bg-[#F4F8FC] text-[#071B3B]">
       {/* Top header */}
-      <header className="sticky top-0 z-30 flex h-[68px] items-center justify-between border-b border-white/10 bg-[#071B3B] px-4 text-white shadow-sm sm:px-6 lg:px-8">
+      <header aria-label="Admin dashboard" className="sticky top-0 z-30 flex h-[68px] items-center justify-between border-b border-white/10 bg-[#071B3B] px-4 text-white shadow-sm sm:px-6 lg:px-8">
         <div className="flex items-center gap-3">
           <button
             onClick={() => setMobileMenuOpen(true)}
@@ -306,9 +241,7 @@ const handleAddJournalist = async (event) => {
               className="w-36 bg-transparent text-xs text-white outline-none placeholder:text-gray-300 lg:w-48" />
             <button type="submit" aria-label="Search submissions"><FontAwesomeIcon icon={faMagnifyingGlass} className="text-xs text-white" /></button>
           </form>
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#DCE6F1] text-xs font-bold text-[#071B3B]">
-            AD
-          </div>
+          <DashboardProfileMenu initials="AD" role="Admin" onLogout={handleLogout} />
         </div>
       </header>
 
@@ -344,9 +277,10 @@ const handleAddJournalist = async (event) => {
         )}
 
         {/* Main content */}
-        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main className="min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+          <SessionWarning visible={warning} />
           {/* Page heading */}
-          <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="mb-4 flex flex-col justify-between gap-2 sm:mb-7 sm:flex-row sm:items-center sm:gap-4">
             <div>
               <p className="mb-2 text-xs font-bold uppercase tracking-[0.15em] text-[#E7192D]">
                 Administration
@@ -354,16 +288,14 @@ const handleAddJournalist = async (event) => {
               <h1 className="text-2xl font-bold sm:text-3xl" style={{ fontFamily: "Georgia, serif" }}>
                 {selectedArticle ? "Article Review" : activeMenu === "Dashboard" ? "Admin Overview" : activeMenu}
               </h1>
-              <p className="mt-2 text-sm leading-6 text-[#7185A2]">
-                {activeMenu === "Dashboard" && !selectedArticle && "Manage submissions and track editorial activity."}
-              </p>
+              {activeMenu === "Dashboard" && !selectedArticle && <p className="mt-2 text-sm leading-6 text-[#536782]">Manage submissions and track editorial activity.</p>}
             </div>
 
-            <div className="flex items-center gap-3 rounded-lg border border-[#E0E8F2] bg-white px-4 py-3 shadow-sm">
-              <FontAwesomeIcon icon={faClock} className="text-[#7185A2]" />
-              <div>
+            <div className="flex items-center gap-2 text-[#536782] sm:gap-3 sm:rounded-lg sm:border sm:border-[#E0E8F2] sm:bg-white sm:px-4 sm:py-3 sm:shadow-sm">
+              <FontAwesomeIcon icon={faClock} aria-hidden="true" />
+              <div className="flex flex-wrap gap-x-2 sm:block">
                 <p className="text-xs font-semibold">{today}</p>
-                <p className="text-xs text-[#7185A2]">
+                <p className="text-xs">
                   {currentTime}
                 </p>
               </div>
@@ -505,13 +437,14 @@ const handleAddJournalist = async (event) => {
         value={journalistSearch}
         onChange={(event) => setJournalistSearch(event.target.value)}
         placeholder="Search journalists by name or email..."
-        className="w-full text-sm outline-none"
+        aria-label="Search journalists by name or email"
+        className="min-w-0 flex-1 rounded py-2 text-sm focus-visible:outline-2 focus-visible:outline-[#174A8B]"
       />
       <button
         type="button"
         onClick={fetchJournalists}
         disabled={journalistLoading}
-        className="text-sm font-semibold text-[#071B3B] hover:text-[#E7192D] disabled:opacity-50"
+        className={dashboardAction}
       >
         Refresh
       </button>
@@ -527,86 +460,38 @@ const handleAddJournalist = async (event) => {
       </div>
 
       {journalistLoading && journalists.length === 0 ? (
-        <p className="p-6 text-sm text-[#7185A2]">
-          Loading journalist accounts...
-        </p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[600px] text-left">
-            <thead className="bg-[#F8FAFD]">
-              <tr className="text-xs uppercase tracking-wide text-[#7185A2]">
-                <th className="px-5 py-4">Journalist</th>
-                <th className="px-5 py-4">Email</th>
-                <th className="px-5 py-4">Status</th>
-              </tr>
+        <p role="status" className="p-4 text-sm text-[#536782]">Loading journalist accounts...</p>
+      ) : matchingJournalists.length ? (
+        <div className="@container">
+          <ul className={`${dashboardCardList} @min-[38rem]:hidden`}>
+            {matchingJournalists.map(journalist => <li key={journalist.id} className={dashboardCard}>
+              <h4 className="text-sm font-semibold">{journalist.name}</h4>
+              <p className="text-sm leading-5 text-[#536782]">{journalist.email}</p>
+              <div className={dashboardCardMeta}>
+                <JournalistStatus journalist={journalist} />
+                {journalist.createdAt && <span>{journalist.invitationStatus === "Invitation Pending" ? "Invited" : "Account created"} {articleDate.format(new Date(journalist.createdAt))}</span>}
+              </div>
+            </li>)}
+          </ul>
+          <table className="hidden w-full text-left @min-[38rem]:table">
+            <thead className="bg-[#F8FAFD] text-xs uppercase tracking-wide text-[#536782]">
+              <tr><th scope="col" className="px-5 py-4">Journalist</th><th scope="col" className="px-5 py-4">Email</th><th scope="col" className="px-5 py-4">Status</th></tr>
             </thead>
-
             <tbody className="divide-y divide-[#E8EEF5]">
-              {journalists
-                .filter((journalist) =>
-                  `${journalist.name} ${journalist.email}`
-                    .toLowerCase()
-                    .includes(journalistSearch.toLowerCase())
-                )
-                .map((journalist) => (
-                  <tr key={journalist.id} className="hover:bg-[#FBFCFE]">
-                    <td className="px-5 py-4">
-                      <p className="text-sm font-semibold">
-                        {journalist.name}
-                      </p>
-                      <p className="mt-1 text-xs text-[#7185A2]">
-                        Journalist
-                      </p>
-                    </td>
-
-                    <td className="px-5 py-4 text-sm text-[#536782]">
-                      {journalist.email}
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <span
-                        className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
-                          journalist.invitationStatus === "Active"
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-amber-50 text-amber-700"
-                        }`}
-                      >
-                        {journalist.invitationStatus}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-
-              {!journalistLoading && journalists.length === 0 && (
-                <tr>
-                  <td
-                    colSpan="3"
-                    className="px-5 py-10 text-center text-sm text-[#7185A2]"
-                  >
-                    No journalist accounts found.
-                  </td>
+              {matchingJournalists.map(journalist => (
+                <tr key={journalist.id} className="hover:bg-[#FBFCFE]">
+                  <th scope="row" className="px-5 py-4 text-left text-sm font-semibold [overflow-wrap:anywhere]">
+                    {journalist.name}<span className="mt-1 block text-xs font-normal text-[#536782]">Journalist</span>
+                  </th>
+                  <td className="px-5 py-4 text-sm text-[#536782] [overflow-wrap:anywhere]">{journalist.email}</td>
+                  <td className="px-5 py-4"><JournalistStatus journalist={journalist} /></td>
                 </tr>
-              )}
-
-              {!journalistLoading &&
-                journalists.length > 0 &&
-                journalists.filter((journalist) =>
-                  `${journalist.name} ${journalist.email}`
-                    .toLowerCase()
-                    .includes(journalistSearch.toLowerCase())
-                ).length === 0 && (
-                  <tr>
-                    <td
-                      colSpan="3"
-                      className="px-5 py-10 text-center text-sm text-[#7185A2]"
-                    >
-                      No journalists match your search.
-                    </td>
-                  </tr>
-                )}
+              ))}
             </tbody>
           </table>
         </div>
+      ) : (
+        <p className="p-5 text-sm text-[#536782]">{journalists.length ? "No journalists match your search." : "No journalist accounts found."}</p>
       )}
     </div>
   </section>
@@ -628,9 +513,7 @@ const handleAddJournalist = async (event) => {
             </div>
             {selectedArticle && <AdminArticleReview key={selectedArticle} id={selectedArticle} request={articleRequest}
               journalists={articleAuthors} onBack={() => setSelectedArticle(null)} onChanged={editorialChanged} />}
-          </> : activeMenu === "Newsletter" ? <AdminNewsletter request={articleRequest} /> : <section className="rounded-xl border border-[#E0E8F2] bg-white p-5 text-sm text-[#536782]">
-            {activeMenu} is not available in the editorial workspace.
-          </section>}
+          </> : activeMenu === "Newsletter" && <AdminNewsletter request={articleRequest} />}
           <footer className="mt-8 border-t border-[#E0E8F2] py-5 text-center text-xs text-[#7185A2]">
             © {year} Daily Brief. Admin Workspace.
           </footer>

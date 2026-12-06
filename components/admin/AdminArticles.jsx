@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { useEffect, useId, useRef, useState } from "react";
 import { faFileLines, faClock, faRotateLeft, faCircleCheck, faNewspaper, faPen, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { ARTICLE_CATEGORIES, ARTICLE_STATUSES, EDITORIAL_FEEDBACK, validImage } from "@/lib/article-fields";
 import { articleButton, articleDate, articleField, articlePanel, articleStatusLabels, primaryArticleButton } from "@/components/journalist/article-ui";
+import AdminNewsSensePanel from "./AdminNewsSensePanel";
+import { DashboardStatistics, dashboardAction, dashboardActionFocus, dashboardCard, dashboardCardList, dashboardCardMeta, dashboardFilterFields, dashboardFilters, dashboardSearch } from "@/components/layout/dashboard-ui";
 
 const metrics = [
   ["Total Articles", "", faFileLines, "bg-blue-50 text-blue-700"],
@@ -23,31 +24,52 @@ function Status({ value }) {
   return <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${statusColors[value]}`}>{articleStatusLabels[value]}</span>;
 }
 
+function ArticleAction({ article, onOpen, mobile = false }) {
+  const label = article.status === "pending_review" ? "Review" : "View";
+  return <button type="button" onClick={() => onOpen(article.id)} aria-label={`${label} ${article.title}`}
+    className={`${mobile ? dashboardAction : "font-semibold hover:underline"} text-[#174A8B]`}>{label}</button>;
+}
+
 function ArticleRows({ articles, journalists, onOpen }) {
   return (
-    <div role="region" aria-label="Article results" tabIndex={0} className="overflow-x-auto">
-      <table className="w-full min-w-[760px] text-left text-xs">
-        <thead className="bg-[#F8FAFD] text-[11px] uppercase tracking-wide text-[#536782]">
-          <tr>{["Article title", "Journalist", "Category", "Submitted", "Last updated", "Status", "Actions"].map(label =>
-            <th key={label} scope="col" className="px-4 py-3">{label}</th>)}</tr>
-        </thead>
-        <tbody className="divide-y divide-[#E8EEF5]">
-          {articles.map(article => (
-            <tr key={article.id} className="hover:bg-[#F8FAFD]">
-              <th scope="row" className="max-w-64 px-4 py-4 text-left [overflow-wrap:anywhere]">{article.title}</th>
-              <td className="px-4 py-4">{authorName(article, journalists)}</td>
-              <td className="px-4 py-4">{article.category}</td>
-              <td className="px-4 py-4">{date(article.submittedAt)}</td>
-              <td className="px-4 py-4">{date(article.updatedAt)}</td>
-              <td className="px-4 py-4"><Status value={article.status} /></td>
-              <td className="px-4 py-4">
-                <button type="button" onClick={() => onOpen(article.id)} aria-label={`${article.status === "pending_review" ? "Review" : "View"} ${article.title}`}
-                  className="font-semibold text-[#174A8B] hover:underline">{article.status === "pending_review" ? "Review" : "View"}</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div role="region" aria-label="Article results" className="@container">
+      <ul className={`${dashboardCardList} @min-[48rem]:hidden`}>
+        {articles.map(article => <li key={article.id} className={dashboardCard}>
+          <h3 className="text-sm font-semibold leading-5">{article.title}</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Status value={article.status} />
+            <ArticleAction article={article} onOpen={onOpen} mobile />
+          </div>
+          <div className={dashboardCardMeta}>
+            <span>{authorName(article, journalists)}</span>
+            <span>{article.category}</span>
+            <span>{article.submittedAt ? `Submitted ${date(article.submittedAt)}` : "Not yet submitted"}</span>
+          </div>
+        </li>)}
+      </ul>
+      <div className="hidden @min-[48rem]:block">
+        <table className="w-full min-w-[760px] text-left text-xs">
+          <thead className="bg-[#F8FAFD] text-[11px] uppercase tracking-wide text-[#536782]">
+            <tr>{["Article title", "Journalist", "Category", "Submitted", "Last updated", "Status", "Actions"].map(label =>
+              <th key={label} scope="col" className="px-4 py-3">{label}</th>)}</tr>
+          </thead>
+          <tbody className="divide-y divide-[#E8EEF5]">
+            {articles.map(article => (
+              <tr key={article.id} className="hover:bg-[#F8FAFD]">
+                <th scope="row" className="max-w-64 px-4 py-4 text-left [overflow-wrap:anywhere]">{article.title}</th>
+                <td className="max-w-40 px-4 py-4 [overflow-wrap:anywhere]">{authorName(article, journalists)}</td>
+                <td className="px-4 py-4">{article.category}</td>
+                <td className="px-4 py-4">{date(article.submittedAt)}</td>
+                <td className="px-4 py-4">{date(article.updatedAt)}</td>
+                <td className="px-4 py-4"><Status value={article.status} /></td>
+                <td className="px-4 py-4">
+                  <ArticleAction article={article} onOpen={onOpen} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -78,18 +100,10 @@ export function AdminArticleOverview({ request, journalists, onOpen, onList, rev
   return <>
     {error && <LoadError message={error} reload={() => { setError(""); setResult(null); setRetry(value => value + 1); }} />}
     {!result && !error && <p role="status" className="mb-5 text-sm">Loading editorial overview…</p>}
-    <section aria-label="Article statistics" className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {metrics.map(([label, , icon, color], index) => (
-        <div key={label} className={`${articlePanel} flex items-start justify-between p-5`}>
-          <div><h2 className="text-sm font-medium text-[#536782]">{label}</h2>
-            <p className="mt-3 text-3xl font-bold tracking-tight">{result?.counts[index].pagination.total ?? "—"}</p></div>
-          <span className={`flex h-11 w-11 items-center justify-center rounded-lg ${color}`}><FontAwesomeIcon icon={icon} /></span>
-        </div>
-      ))}
-    </section>
+    <DashboardStatistics metrics={metrics} valueFor={(_, index) => result?.counts[index].pagination.total} />
     <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1.8fr)_minmax(280px,0.85fr)]">
       <section className={articlePanel}>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E0E8F2] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E0E8F2] p-3 sm:p-5">
           <h2 className="text-lg font-bold" style={{ fontFamily: "Georgia, serif" }}>Recent Submissions</h2>
           <button className={articleButton} onClick={onList}>View all articles</button>
         </div>
@@ -136,32 +150,36 @@ export function AdminArticleList({ request, journalists, onOpen, initialStatus, 
   }
 
   return <section className={articlePanel} aria-label="Article management">
-    <form className="flex flex-wrap items-end gap-3 border-b border-[#E0E8F2] p-5" onSubmit={event => {
+    <form className={dashboardFilters} onSubmit={event => {
       event.preventDefault();
       changeFilters({ q: search.trim() });
     }}>
-      <label className="min-w-40 flex-1 text-sm font-semibold">Search by title
-        <input className={articleField} type="search" maxLength={100} value={search} onChange={event => setSearch(event.target.value)} />
-      </label>
-      <button className={articleButton}>Search</button>
-      <label className="text-sm font-semibold">Category
-        <select className={articleField} value={filters.category} onChange={event => changeFilters({ category: event.target.value })}>
-          <option value="">All categories</option>
-          {ARTICLE_CATEGORIES.map(category => <option key={category}>{category}</option>)}
-        </select>
-      </label>
-      <label className="text-sm font-semibold">Status
-        <select className={articleField} value={filters.status} onChange={event => changeFilters({ status: event.target.value })}>
-          <option value="">All statuses</option>
-          {ARTICLE_STATUSES.map(status => <option key={status} value={status}>{articleStatusLabels[status]}</option>)}
-        </select>
-      </label>
-      <label className="min-w-0 max-w-full text-sm font-semibold">Journalist
-        <select className={articleField} value={filters.author} onChange={event => changeFilters({ author: event.target.value })}>
-          <option value="">All journalists</option>
-          {journalists.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
-        </select>
-      </label>
+      <div className={dashboardFilterFields}>
+        <div className={dashboardSearch}>
+          <label className="min-w-0 flex-1 text-sm font-semibold">Search by title
+            <input className={articleField} type="search" maxLength={100} value={search} onChange={event => setSearch(event.target.value)} />
+          </label>
+          <button className={dashboardAction}>Search</button>
+        </div>
+        <label className="min-w-0 text-sm font-semibold">Category
+          <select className={`${articleField} px-2!`} value={filters.category} onChange={event => changeFilters({ category: event.target.value })}>
+            <option value="">All categories</option>
+            {ARTICLE_CATEGORIES.map(category => <option key={category}>{category}</option>)}
+          </select>
+        </label>
+        <label className={`min-w-0 text-sm font-semibold ${filters.status === "changes_requested" ? "@max-[18rem]:col-span-2" : ""}`}>Status
+          <select className={`${articleField} px-2!`} value={filters.status} onChange={event => changeFilters({ status: event.target.value })}>
+            <option value="">All statuses</option>
+            {ARTICLE_STATUSES.map(status => <option key={status} value={status}>{articleStatusLabels[status]}</option>)}
+          </select>
+        </label>
+        <label className="col-span-2 min-w-0 max-w-full text-sm font-semibold @min-[44rem]:max-w-48">Journalist
+          <select className={articleField} value={filters.author} onChange={event => changeFilters({ author: event.target.value })}>
+            <option value="">All journalists</option>
+            {journalists.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
+          </select>
+        </label>
+      </div>
     </form>
     {error && <LoadError message={error} reload={() => { setResult(null); setError(""); setRetry(value => value + 1); }} />}
     {!result && !error && <p role="status" className="p-5 text-sm">Loading articles…</p>}
@@ -170,8 +188,8 @@ export function AdminArticleList({ request, journalists, onOpen, initialStatus, 
     {result?.pagination.total > 0 && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E0E8F2] p-4 text-sm">
       <p>Page {result.pagination.page} of {result.pagination.totalPages} · {result.pagination.total} articles</p>
       <div className="flex gap-2">
-        <button className={articleButton} disabled={filters.page <= 1} onClick={() => changeFilters({ page: filters.page - 1 })}>Previous</button>
-        <button className={articleButton} disabled={filters.page >= result.pagination.totalPages} onClick={() => changeFilters({ page: filters.page + 1 })}>Next</button>
+        <button className={dashboardAction} disabled={filters.page <= 1} onClick={() => changeFilters({ page: filters.page - 1 })}>Previous</button>
+        <button className={dashboardAction} disabled={filters.page >= result.pagination.totalPages} onClick={() => changeFilters({ page: filters.page + 1 })}>Next</button>
       </div>
     </div>}
   </section>;
@@ -187,10 +205,15 @@ export function AdminArticleReview({ id, request, journalists, onBack, onChanged
   const [stale, setStale] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const lock = useRef(false);
+  const revokeDialog = useRef(null);
+  const revokeTitle = useId();
+  const revokeDescription = useId();
   useEffect(() => {
     const controller = new AbortController();
     request(`/api/articles/${id}`, { signal: controller.signal }).then(data => {
-      if (!controller.signal.aborted) setArticle(data.article);
+      if (!controller.signal.aborted) {
+        setArticle(data.article);
+      }
     }).catch(error => { if (!controller.signal.aborted) setLoadError(error.message); });
     return () => controller.abort();
   }, [id, request, retry]);
@@ -219,7 +242,7 @@ export function AdminArticleReview({ id, request, journalists, onBack, onChanged
     try {
       const result = await request(`/api/articles/${id}/${action}`, {
         method: "POST",
-        body: { expectedUpdatedAt: article.updatedAt, ...(action !== "publish" && { feedback: message }) },
+        body: { expectedUpdatedAt: article.updatedAt, ...(!["publish", "revoke-approval"].includes(action) && { feedback: message }) },
       });
       setArticle(result.article);
       setFeedback("");
@@ -234,7 +257,9 @@ export function AdminArticleReview({ id, request, journalists, onBack, onChanged
   }
 
   const author = journalists.find(user => user.id === article?.author);
-  return <section className={`${articlePanel} space-y-5 p-4 sm:p-6`} aria-label="Article review">
+  return <div className="min-w-0 @container">
+    <div className={`grid min-w-0 items-start gap-4 ${article ? "@min-[62rem]:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]" : ""}`}>
+    <section className={`${articlePanel} space-y-5 p-4 sm:p-6`} aria-label="Article review">
     <button type="button" className={articleButton} disabled={busy} onClick={onBack}>Back to articles</button>
     {loadError && <LoadError message={loadError} reload={reload} />}
     {!article && !loadError && <p role="status">Loading article…</p>}
@@ -275,12 +300,33 @@ export function AdminArticleReview({ id, request, journalists, onBack, onChanged
         </label>
         <p className="text-xs text-[#536782]">Feedback is required for changes and rejection, and optional for approval.</p>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={primaryArticleButton} onClick={() => void act("approve")}>Approve</button>
-          <button type="button" className={articleButton} onClick={() => void act("request-changes")}>Request Changes</button>
-          <button type="button" className={articleButton} onClick={() => void act("reject")}>Reject</button>
+          <button type="button" className={`${primaryArticleButton} ${dashboardActionFocus}`} onClick={() => void act("approve")}>Approve</button>
+          <button type="button" className={dashboardAction} onClick={() => void act("request-changes")}>Request Changes</button>
+          <button type="button" className={`${dashboardAction} text-[#8F0628]`} onClick={() => void act("reject")}>Reject</button>
         </div>
       </fieldset>}
-      {article.status === "approved" && <button type="button" className={primaryArticleButton} disabled={busy || stale} onClick={() => void act("publish")}>Publish</button>}
+      {article.status === "approved" && <>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={`${primaryArticleButton} ${dashboardActionFocus}`} disabled={busy || stale} onClick={() => void act("publish")}>Publish</button>
+          <button type="button" className={dashboardAction} disabled={busy || stale} onClick={() => revokeDialog.current?.showModal()}>Revoke Approval</button>
+        </div>
+        <dialog ref={revokeDialog} aria-labelledby={revokeTitle} aria-describedby={revokeDescription}
+          className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-[#E0E8F2] bg-white p-5 text-[#071B3B] shadow-lg backdrop:bg-[#071B3B]/45 sm:p-6">
+          <h3 id={revokeTitle} className="text-lg font-bold">Revoke Article Approval?</h3>
+          <p id={revokeDescription} className="mt-2 text-sm text-[#536782]">Are you sure you want to revoke approval for this article? The article will return to Pending Review for further editorial assessment.</p>
+          <form method="dialog" className="mt-5 flex flex-wrap justify-end gap-2">
+            <button type="submit" className={dashboardAction} autoFocus>Cancel</button>
+            <button type="button" className={`${primaryArticleButton} ${dashboardActionFocus}`} onClick={() => {
+              revokeDialog.current?.close();
+              void act("revoke-approval");
+            }}>Revoke Approval</button>
+          </form>
+        </dialog>
+      </>}
     </>}
-  </section>;
+    </section>
+    {article && <AdminNewsSensePanel key={article.id} article={article} request={request} editorialStale={stale}
+      editorialBusy={busy} onReload={reload} />}
+    </div>
+  </div>;
 }

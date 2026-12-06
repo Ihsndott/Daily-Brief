@@ -1,6 +1,30 @@
 import { test, expect } from "@playwright/test";
 
 const routes = ["/", "/politics", "/business", "/technology", "/world", "/culture", "/sports", "/login", "/subscribe", "/set-password"];
+
+test("public footer links resolve and the logo, history and latest news navigation work", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const footer = page.getByRole("contentinfo");
+  const paths = await footer.getByRole("link").evaluateAll(links =>
+    [...new Set(links.map(link => link.getAttribute("href")))].filter(path => path?.startsWith("/")));
+  const results = await Promise.all(paths.map(async path => [path, (await request.get(path)).status()]));
+  expect(results.filter(([, status]) => status !== 200)).toEqual([]);
+  await expect(footer).not.toContainText("+94 XX XXX XXXX");
+  await footer.getByRole("link", { name: "Journalist Login" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goForward();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByRole("navigation", { name: "Main navigation" }).locator('a[href="/"]').first().click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole("link", { name: "Explore Latest News" }).click();
+  await expect(page).toHaveURL(/#latest-news$/);
+  await footer.getByRole("link", { name: "Subscribe", exact: true }).click();
+  await expect(page).toHaveURL(/\/subscribe$/);
+});
+
 test("public pages hydrate without JS errors, broken images or horizontal overflow", async ({ page }) => {
   // Keep the local regression independent of external font requests.
   await page.route("https://fonts.googleapis.com/**", route => route.abort());
@@ -56,8 +80,22 @@ test("legacy routes redirect and private dashboards reject unauthenticated users
   }
 });
 
+test("HTTP security headers preserve public pages and block framing", async ({ request }) => {
+  const response = await request.get("/");
+  expect(response.status()).toBe(200);
+  expect(response.headers()).toMatchObject({
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+    "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  });
+  expect(response.headers()["content-security-policy-report-only"]).toContain("frame-ancestors 'none'");
+  expect(response.headers()["content-security-policy"]).toBeUndefined();
+});
+
 test("live API rejects unsafe requests before any production writes or email", async ({ request }) => {
   expect((await request.post("/api/auth/login", { data: {} })).status()).toBe(400);
+  expect((await request.post("/api/auth/login", { data: {}, headers: { "Sec-Fetch-Site": "cross-site" } })).status()).toBe(403);
   expect((await request.post("/api/auth/login", { data: "{", headers: { "Content-Type": "application/json" } })).status()).toBe(400);
   expect((await request.get("/api/journalists")).status()).toBe(401);
   expect((await request.get("/api/journalists", { headers: { Authorization: "Bearer invalid" } })).status()).toBe(401);
@@ -65,6 +103,7 @@ test("live API rejects unsafe requests before any production writes or email", a
   expect((await request.post("/api/journalists/set-password", { data: { token: "", password: "short" } })).status()).toBe(400);
   expect((await request.post("/api/newsletter/subscribe", { data: {} })).status()).toBe(400);
   expect((await request.post("/api/auth/logout", { headers: { Origin: "https://other.example.test" } })).status()).toBe(403);
+  expect((await request.post("/api/auth/logout", { headers: { "Sec-Fetch-Site": "cross-site" } })).status()).toBe(403);
   const logout = await request.post("/api/auth/logout");
   expect(logout.status()).toBe(200);
   expect(logout.headers()["set-cookie"]).toContain("Max-Age=0");

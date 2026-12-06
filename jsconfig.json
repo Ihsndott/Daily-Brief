@@ -1,4 +1,12 @@
 {
-  "compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["./*"] } },
-  "exclude": ["node_modules", ".next", ".recovery"]
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["./*"]
+    }
+  },
+  "exclude": [
+    "node_modules",
+    ".next",
+    ".recovery"
+  ]
 }

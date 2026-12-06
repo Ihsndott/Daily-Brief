@@ -5,6 +5,8 @@ import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { ARTICLE_CATEGORIES, ARTICLE_LIMITS, EDITABLE_STATUSES, validImage, validWebUrl } from "@/lib/article-fields";
 import { articleButton, articleField, articlePanel, articleStatusLabels, primaryArticleButton } from "./article-ui";
+import NewsSensePanel from "./NewsSensePanel";
+import { dashboardAction, dashboardActionFocus } from "@/components/layout/dashboard-ui";
 
 const empty = { title: "", summary: "", category: "", featuredImage: "", imageAttribution: "" };
 const extensions = [StarterKit.configure({
@@ -32,9 +34,9 @@ export default function ArticleEditor({ id, request, onBack, onChanged, onBusy }
   }, [attempt, id, request]);
 
   return (
-    <section className={`${articlePanel} p-4 sm:p-6`} aria-label="Article editor">
-      {detail.loading ? <p role="status">Loading article…</p> : detail.error ? (
-        <div role="alert" className="space-y-3 text-[#8F0628]">
+    <section className="min-w-0 @container" aria-label="Article editor">
+      {detail.loading ? <p className={`${articlePanel} p-4 sm:p-6`} role="status">Loading article…</p> : detail.error ? (
+        <div role="alert" className={`${articlePanel} space-y-3 p-4 text-[#8F0628] sm:p-6`}>
           <p>{detail.error}</p>
           <button type="button" className={articleButton} onClick={() => {
             setDetail({ article: null, loading: true, error: "" });
@@ -76,11 +78,16 @@ function EditorForm({ initial, request, onBack, onChanged, onBusy }) {
       link: instance.isActive("link"), undo: instance.can().undo(), redo: instance.can().redo(),
     }),
   });
+  const document = useEditorState({ editor, selector: ({ editor: instance }) => instance?.state.doc, equalityFn: Object.is });
   useEffect(() => { editor?.setEditable(editable && !busy, false); }, [busy, editable, editor]);
+
+  function updateValue(name, value) {
+    setValues(previous => ({ ...previous, [name]: value }));
+  }
 
   function updateField(event) {
     const { name, value } = event.target;
-    setValues(previous => ({ ...previous, [name]: value }));
+    updateValue(name, value);
     if (name === "featuredImage") {
       setPreview("");
       setPreviewFailed(false);
@@ -218,7 +225,8 @@ function EditorForm({ initial, request, onBack, onChanged, onBusy }) {
   ];
 
   return (
-    <form className="space-y-5" noValidate onSubmit={event => { event.preventDefault(); void persist(false); }}>
+    <div className={`grid min-w-0 gap-4 ${editable ? "@min-[62rem]:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]" : ""}`}>
+    <form className={`${articlePanel} space-y-5 p-4 sm:p-6`} noValidate onSubmit={event => { event.preventDefault(); void persist(false); }}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button type="button" className={articleButton} disabled={busy} onClick={onBack}>Back to articles</button>
         {article && <p className="text-sm font-semibold" aria-label="Article status">{articleStatusLabels[article.status]}</p>}
@@ -246,7 +254,7 @@ function EditorForm({ initial, request, onBack, onChanged, onBusy }) {
           <label className="min-w-0 flex-1 text-sm font-semibold">Featured image URL
             <input name="featuredImage" inputMode="url" className={articleField} value={values.featuredImage} maxLength={ARTICLE_LIMITS.featuredImage.max} onChange={updateField} />
           </label>
-          {editable && <button type="button" className={articleButton} onClick={previewImage}>Preview image</button>}
+          {editable && <button type="button" className={dashboardAction} onClick={previewImage}>Preview image</button>}
         </div>
         {preview && !previewFailed && validImage(preview) && (
           // Arbitrary external images are loaded directly in the browser, never proxied through Next.js.
@@ -266,7 +274,7 @@ function EditorForm({ initial, request, onBack, onChanged, onBusy }) {
               return <button key={name} type="button" disabled={busy || (history && !controls?.[name])}
                 aria-pressed={history ? undefined : Boolean(controls?.[name])}
                 onMouseDown={event => event.preventDefault()} onClick={action}
-                className={`${articleButton} px-2 py-1 text-xs aria-pressed:bg-blue-100`}>{label}</button>;
+                className={`${articleButton} min-h-11 px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#174A8B] aria-pressed:bg-blue-100 sm:min-h-9`}>{label}</button>;
             })}
           </div>}
           <EditorContent editor={editor} />
@@ -274,9 +282,12 @@ function EditorForm({ initial, request, onBack, onChanged, onBusy }) {
         <p className="mt-2 text-right text-xs text-[#536782]">{controls?.words || 0} words</p>
       </div>
       {editable && <div className="flex flex-wrap gap-3">
-        <button type="submit" className={articleButton} disabled={busy || !editor}>{busy ? "Saving…" : article?.status === "changes_requested" ? "Save Changes" : "Save Draft"}</button>
-        <button type="button" className={primaryArticleButton} disabled={busy || !editor} onClick={() => void persist(true)}>Submit for Review</button>
+        <button type="submit" className={dashboardAction} disabled={busy || !editor}>{busy ? "Saving…" : article?.status === "changes_requested" ? "Save Changes" : "Save Draft"}</button>
+        <button type="button" className={`${primaryArticleButton} ${dashboardActionFocus}`} disabled={busy || !editor} onClick={() => void persist(true)}>Submit for Review</button>
       </div>}
     </form>
+    {editable && <NewsSensePanel editor={editor} document={document} values={values} articleId={article?.id}
+      request={request} busy={busy} updateValue={updateValue} />}
+    </div>
   );
 }

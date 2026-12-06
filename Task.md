@@ -148,3 +148,153 @@ Local migration only: no deployment, push, real test emails, production account 
 - Kept headlines clickable in a separate ticker viewport alongside the fixed label. Animation follows the overflow width, pauses on hover, and gives way to horizontal scrolling for keyboard navigation and reduced-motion preferences. Empty feeds leave the navbar sticky.
 - The Chrome suite passed 14 tests. The responsive test covered the homepage, category listing, article reader, and subscription page at 320, 375, 390, 430, 768, 1024, 1280, 1440, and 1920 px. It checked scroll position, overflow, active links, menu layering, long headlines, reduced motion, and the public header's absence from both dashboards. Lint and the production build passed.
 - A follow-up check found that Next.js could attempt the ticker's Latest News jump before the streamed section was ready. The shared header now aligns the fragment once its target renders. Both focused Chrome tests passed on the final build, including the visible heading below the sticky header. Final lint passed.
+
+## Stage 7.1 — NewsSense Gemini backend
+
+- Added a server-only Gemini adapter with the existing official `@google/genai` SDK. Defaulted to `gemini-3.5-flash-lite` and verified that the configured server credential can retrieve its model metadata with `generateContent` advertised.
+- Added bounded text and JSON generation, caller validation for structured output, a ten-second deadline with cancellation, and sanitized provider errors. Added placeholders in `.env.example`.
+- Added an admin-only `POST /api/admin/newsense/test` with a fixed synthetic JSON probe and per-admin and per-process rate limits. The route uses the existing JWT and role checks. README documents configuration, testing, and multi-instance limits.
+- Passed all 43 automated tests, including eight mocked Gemini and endpoint tests. Lint and the production build passed. An isolated HTTP smoke test of the compiled route verified authentication, admin access, body validation, missing-key handling, and rate limiting.
+- Live Gemini model lookup and a synthetic JSON generation probe succeeded. The production browser bundles did not contain the configured API key.
+- NewsSense UI and editorial AI workflows are reserved for later work.
+
+## Stage 7.2 — NewsSense journalist writing assistant
+
+- Added a panel beside the article editor in wide workspaces and a collapsible panel below it in narrower workspaces. The six tools cover headlines, grammar, summaries, category, readability, and editorial recommendations.
+- Added `POST /api/journalist/newsense/analyze` using existing bearer authentication, journalist authorization, and optional draft ownership and status checks. The API limits request sizes and call rates, isolates article text from model instructions, and validates each action's Gemini response. It sends the article body only when requested and stores no analyses.
+- Added explicit application, replacement confirmation, dismissal, retry, and stale-result handling. Grammar edits apply individually to unique text matches within a formatting span. Normal draft saving and submission remain separate from AI tools.
+- Documented setup and manual verification in README. Gemini quality and quotas depend on the configured project and model. Large articles and ambiguous or quoted grammar matches require manual review. Rate limiting and concurrency limits are local to each server process.
+- Passed 48 automated tests and the 16-test Chrome regression run. Both focused NewsSense Chrome tests passed on the compiled application with the provider key disabled, including the later addition covering the real route's role, ownership, and status checks. The panel was verified at 320, 390, 768, 1024, and 1440 px. Lint, the production build, and local image asset checks passed. The production browser bundles did not contain the configured Gemini key.
+- Admin AI assistance, duplicate article detection, permanent analysis storage, and direct image uploads remain deferred.
+
+## Stage 7.3 — NewsSense admin editorial assistant
+
+- Added responsive editorial analysis to the admin article preview. One explicit request evaluates writing quality, grammar and readability, potential bias, claims for independent verification, headline quality, and a suggested editorial decision.
+- Added `POST /api/admin/newsense/analyze` using admin bearer authorization and stored pending-review article content. It uses Gemini's schema-constrained JSON, validates excerpts and results, and calculates the rounded equal-weight mean of four writing scores on the server.
+- Kept results temporary, with retry, clearing, version-aware outdated warnings, and optional clipboard export. Approval, revision, rejection, and publication remain manual. The analysis endpoint performs no writes.
+- Documented manual verification, size and time limits, locally enforced throttling, and the need for independent verification. Duplicate article detection, permanent analysis storage, and direct image uploads remain deferred.
+- Passed all 53 automated tests and all 19 Chrome tests. The first browser run exposed shared article fixtures, which were moved to a separate test writer before the passing rerun. Chrome verified the admin panel at 320, 390, 768, 1024 and 1440 px, including version checks, clipboard export, article switching, and the existing editorial workflow. Lint, local image asset checks, and the production build passed. Automated verification used isolated storage and mocked Gemini responses, and the production browser bundles did not contain the Gemini key.
+
+## Stage 7.4 — NewsSense duplicate article detection
+
+- Added a separate duplicate-check section to the responsive admin NewsSense panel. It shows matching published articles, local scores, qualitative Gemini comparisons where available, comparison coverage and copyable draft feedback. Results stay temporary and are marked outdated after a submission changes.
+- Added `POST /api/admin/newsense/duplicates` for pending articles. The route uses existing admin bearer authorization, performs no writes, and checks the version before returning. It compares up to 12 recent published articles per category and shortlists at most three matches.
+- Uses normalized exact comparison, headline Dice similarity and body-shingle Jaccard similarity. Configurable thresholds default to high at 85 and moderate at 60. Exact matches skip Gemini. Oversized inputs, malformed output and provider failures leave the local comparison available.
+- Documented manual checks, bounded coverage, process-local throttling, and the need for independent editorial judgment. Permanent analysis storage and direct image uploads remain deferred.
+- Passed all 58 automated tests and all seven focused Chrome regressions. The first browser run exposed an ambiguous editorial test locator after the new section was added. Scoping the assertion to the editorial results resolved it. Chrome verified duplicate detection at 320, 390, 768, 1024 and 1440 px, as well as cross-category matches, provider fallback, clipboard export, published article navigation, and unchanged editorial decisions. Lint, asset checks, and the production build passed. Isolated tests used mocked or disabled Gemini, and the configured key was absent from the browser bundles.
+
+## Stage 7.4.1 — Admin approval reversal
+
+- Added a confirmation dialog alongside Publish for approved articles and an admin-only `POST /api/articles/[id]/revoke-approval` endpoint.
+- Reuses the atomic status and version check to return approved articles to Pending Review. Records the acting admin and reversal time with existing review metadata and preserves content, author, submission time and feedback.
+- Updates the review, lists and counts on success. NewsSense becomes available again, and prior results remain outdated because each editorial transition advances the article version.
+- Passed all 60 automated tests and six focused Chrome regressions with isolated article storage and mocked or disabled Gemini. The browser test verified the dialog at 390 px, refreshed counts and lists, and stale and rerun NewsSense results at 1440 px. The initial browser assertion checked counts while the dashboard was hidden behind article review. The corrected rerun passed. Lint, asset checks and the production build passed.
+- Stage 7.5 remains deferred.
+
+## Stage 7.4.2 — Dashboard session duration
+
+- The previous JWT and cookie both lasted two hours, and no dashboard or proxy idle timer was configured. The premature redirect path was triggered when a tab had the valid page-session cookie but lacked its role-specific bearer in tab-scoped storage.
+- Both roles now receive a fixed one-hour JWT and a 3,600-second cookie. A same-origin tab can recover its existing verified token without extending expiration.
+- Both dashboards warn five minutes before expiry and redirect to login with the requested message when the session expires. Manual logout clears browser session state and signals other open dashboard tabs. Invitation and password-setup token behavior is preserved.
+- Reproduced the fresh-tab redirect on the previous production build with isolated services. Passed 61 automated tests. The browser regression run passed 25 of 26 tests, with one ambiguous journalist test locator. After narrowing that locator, all four focused session tests passed for both roles, including idle time, refresh, warning, expiry, cross-tab logout and rejected expired JWTs. Lint, asset checks and the production build passed.
+- Stage 7.5 remains deferred.
+
+## Stage 7.5 — Saved NewsSense analysis
+
+- Added `ArticleAnalysis` with a unique article reference and one slot each for the latest admin editorial assessment and duplicate detection result. Each slot is limited to 9,500 BSON bytes, with a 19,200-byte document ceiling.
+- Added automatic saving and the admin-only retrieval endpoint. Updates use a compare-and-set per slot. Generation or storage failures preserve previous results, and new results that could not be saved are labeled as temporary.
+- The existing review panel loads saved results and blocks copying outdated feedback. Freshness uses article version, status, content fingerprint, and the duplicate comparison window fingerprint. Clearing hides the display.
+- Permanent article deletion attempts analysis cleanup. The reconciliation script supports a dry run and optional removal of orphan records.
+- Passed 66 automated tests. The initial full Chrome run passed 26 of 27 tests, with one assertion still using the previous outdated warning. After the assertion was updated, all six focused admin and NewsSense tests passed. Chrome verified saved-result display and persistence at 320, 390, 768 and 1440 px. Lint, asset checks and production build passed.
+- The disposable MongoDB 8.0.12 integration verified concurrent saves into one document, retrieval after restarting Next.js, comparison-window invalidation, approval reversal, public and journalist access boundaries, and deletion cleanup. It used mocked Gemini and measured a 1,548-byte BSON document. A populated two-result fixture measured 2,716 bytes.
+- Stage 7.6 remains deferred.
+
+## Dashboard header isolation
+
+- The root template could render the public navbar and breaking news ticker when a dashboard request arrived without the proxy's workspace marker. The public header now lives in a public-only route group, outside both dashboard render trees.
+- Kept public URLs and ticker behavior. Added a compact profile menu to each dashboard avatar using the existing logout action.
+- Chrome verified both dashboards at 320, 375, 390, 430, 768, 1024, 1280, 1440 and 1920 px. Checks covered first-response HTML, direct opening in a fresh tab, client navigation from login, refresh, sidebar controls, profile menu, logout, and horizontal overflow. The public header and ticker still passed the public-page checks.
+- Passed all 66 automated tests and all 28 Chrome tests. Lint, asset checks, and the production build passed. Session and NewsSense regressions passed.
+
+## Stage 7.6 — Security and shared rate limiting
+
+- Added hashed MongoDB rate-limit keys, server-clock windows, and expiring owner-checked leases. NewsSense and the auth and newsletter throttles share limits across instances and restarts. Gemini dispatch has one configurable budget and fails closed if request protection cannot be verified.
+- Reviewed admin and journalist authorization, public visibility, saved analysis privacy, one-hour JWTs and cookies, same-origin restoration, logout, and invitation expiry. Added a Fetch Metadata check for logout, bounded JSON for auth and article bodies, and an equivalent bcrypt path for unknown accounts. Forwarding headers are not used as an IP identity source.
+- Added frame denial, no-referrer, nosniff, a permissions policy, report-only CSP, and explicit production HTTPS HSTS opt-in. Preserved structured responses, prompt/data separation, sanitized rendering, manual editorial decisions, and local duplicate fallback.
+- Browser bundle comparison found no configured server secret. `.env.local` is ignored and untracked. README documents rate limits, deployment settings, advisory AI privacy, storage estimates and manual verification.
+- Passed 72 automated tests, all 31 Chrome tests, lint, asset checks, and the production build. The complete Chrome rerun also verified the ticker after fixing a resize callback that could read detached elements during navigation. The security header configuration passed the HSTS opt-in check.
+- Disposable MongoDB with two Next.js instances verified the installed TTL index, shared lock and counter, restart persistence, global dispatch exhaustion across tools, local duplicate fallback with saved-result preservation, and oversized auth and article request rejection. The sampled counter was 111 BSON bytes. A representative lease was 148 bytes, before indexes and engine overhead.
+## Stage 7.7 Final NewsSense testing
+
+- Fixed the journalist grammar tool after Chrome reproduced an Apply button for the fragment `coun` inside `council`. The editor now checks Unicode word boundaries before enabling an automatic correction. The original checks for ambiguity, quotations, and rich-text formatting still apply.
+- Added fictional Hearthmere evaluation fixtures and tests for exact cross-category duplicates with changed headlines, rewrites, distinct same-event reporting, unrelated articles, an empty published collection, unsupported claims, and source-grounded output validation. Reviewed the six writing tools, admin assessment, duplicate detection, and independently saved results using mocked Gemini.
+- Expanded the browser workflow from journalist draft and AI suggestions through requests for changes, returned-article editing, stale analysis, reanalysis, approval reversal, publication, and public reading. The rejection path checks public page and API visibility separately.
+- Ran 74 automated tests, the isolated MongoDB integration test, lint, local asset checks, and the production build successfully. The browser bundle scan found no configured credential values, and Git confirmed that `.env.local` is ignored and untracked.
+- Chrome passed 30 of 31 cases in the full run. The journalist dashboard case timed out during context teardown and passed on a targeted rerun with a 60-second timeout. Both NewsSense layouts passed at 320, 375, 390, 430, 768, 1024, 1280, 1440, and 1920px. The public ticker passed its constant-speed looping, fixed label, link, and reduced-motion checks.
+- The local MongoDB run exercised shared protection across two server processes, TTL setup, overlapping request rejection, global Gemini quota, restart persistence, independent saved results, and newsletter delivery using test services.
+- Live output was outside the Stage 7.7 run. The follow-up below records the approved synthetic evaluation. The README covers HTTPS and security headers, Gemini budget tuning, and provider data-handling review.
+
+## Stage 7.7.1 Live Gemini quality evaluation
+
+- Completed the approved synthetic-only review on December 5, 2026. Used the existing default model and live Gemini integration through the compiled routes, with disposable MongoDB, existing limiters, serialized calls, and a synthetic-payload allowlist. The dispatch counter recorded 12 requests and 12 provider HTTP 200 responses. An initial local HTTP 422 on the injection fixture did not reach Gemini. Added the required fictional summary and completed both injection checks.
+- Live passes covered grammar, readability, content recommendations, the baseline admin writing assessment, human verification of an unsupported statistic, and both sampled injection probes. Category returned a permitted label with a weak commerce rationale. Headline grounding and both summary passes missed the factual-restraint bar. Duplicate labels agreed on both runs, while the repeat wrongly referred to quotations. The injection assessment also overrated the accuracy of the supplied headline.
+- Passed 17 targeted automated regressions. Only the synthetic fixture and documentation changed. No production records were accessed or changed during the evaluation. Stage 8 remains unopened.
+- The results support supervised suggestions with mandatory editorial review. Automated factual reliance remains unsuitable. The README records the scenario-level results and the limits of this small sample.
+
+## Stage 7.7.2 NewsSense accuracy improvements
+
+- Added shared source-grounding guidance, stronger action-specific prompts, headline abstention, and compact verification reminders for the journalist, editorial, and duplicate panels. The admin prompt now explicitly assesses the supplied headline against the body.
+- Added literal number and quotation checks to selected response fields. New semantic explanations require separately validated excerpts from both compared bodies. Evidence excerpts are transient. Local similarity, saved-analysis format and preservation, and request- and version-protection behavior are retained.
+- Ran 19 fictional-only live requests through the compiled routes and disposable MongoDB. All received provider HTTP 200. One of two weak-story summaries passed grounding, category reasoning still inferred unsupported details, and one of four semantic comparisons passed validation. The successful comparison distinguished a rewrite from separate coverage; the other three retained local results. The disputed-story summary retained the 40% figure, attribution, uncertainty, and denial. Both sampled injection probes ignored embedded instructions, although the writer inferred a vote from approval.
+- Corrected the initial abstention validator, which expected three unique headlines even when the approved empty list was returned. The rebuilt route returned HTTP 200 with no headlines for the sparse fixture.
+- Passed 76 automated tests, 31 full-suite Chrome cases, disposable MongoDB integration, lint, asset checks, production build, and the final browser bundle credential scan. Reran the affected journalist and duplicate browser tests on the final build.
+- NewsSense remains suitable for supervised editorial assistance with source checks. The README records the before-and-after findings and remaining AI limitations. Stage 8 remains unopened.
+
+## Stage 8.1 Complete website functionality testing
+
+- Reviewed the App Router route map, UI controls, MongoDB models, safe environment configuration, and unit, browser, and isolated integration coverage.
+- Public navigation defect: clicked five footer links and reproduced HTTP 404 in Chrome. The links referenced missing routes. Removed those links along with noninteractive social and search icons and the placeholder phone number. The footer regression now checks the remaining destinations and logo, history, subscription, and homepage anchor navigation.
+- Admin navigation defect: selecting AI Drafts, Categories, or NewsSense Settings reached an unavailable panel. The sidebar exposed items with no implemented workspace. Removed the placeholders and added a browser assertion for all five supported sections.
+- Expanded browser coverage for the six categories, invalid and out-of-range pagination, reader summary and list rendering, private draft visibility, captured invitation activation through the password form, and subscriber filters, deactivation, campaign draft editing, and send cancellation.
+- Extended disposable MongoDB coverage for invitation authorization, normalized duplicates, expired and single-use tokens, SMTP rejection rollback, post-restart login, article authorship, subscriber pagination, renewed opt-in, expired confirmation, and outage recovery. The existing persistence and captured SMTP campaign tests include partial failure and resumption. The final MongoDB run passed, including a public error state while MongoDB was stopped and publication recovery when it restarted.
+- Public legal and contact material awaits approved copy and destinations. Manual release checks for target browsers, the deployed HTTPS origin, and external inbox delivery are listed in the README. Stage 8.2 has not started.
+- Final checks passed for 76 automated tests, isolated MongoDB with captured SMTP, lint, assets, the production build, and the credential scan. Chrome passed 30 of 32 in the final full run. A cross-test Culture fixture assumption and a saved-analysis localhost connection reset were resolved in a focused rerun. Two additional cases passed for empty and failed workspace loads, giving 34 passing browser cases across runs. The initial full run also exposed two ambiguous test selectors, corrected before the final full run.
+
+## Stage 8.2.2 Public website improvements
+
+- Addressed PUB-04 in `components/auth/Login.jsx`. The form comes before branding on mobile with a visible keyboard focus outline and a larger password visibility hit area. The desktop split and existing authentication handlers are preserved.
+- Addressed PUB-01 and PUB-02 in `app/(public)/page.jsx`, `components/news/NewsHero.jsx` and `components/news/NewsCard.jsx`. The compact intro brings the lead higher, titles and summaries no longer clamp in the lead, and complete category cards render without an inner scroller.
+- Addressed PUB-03 via `components/news/CategoryNews.jsx`. All six categories share a shorter sparse hero, a naturally sized Trending panel and refreshed empty-state presentation. Existing query and pagination behavior remain in place.
+- Applied the public portions of GEN-01, OPT-01, OPT-02 and OPT-04 in the public news components, `app/(public)/news/[slug]/page.jsx`, `app/not-found.jsx` and `components/layout/Footer.jsx`. The reader's prose measures 72ch before padding, and the surrounding media and related cards retain their existing layout.
+- Added `tests/browser/public-ui.spec.js` and comparable captures under `.recovery/ui-improvements-8.2.2/`. The public render is checked at 320, 375, 390, 430, 640, 768, 1024, 1280, 1440 and 1920px. Short mobile login uses 568px height and verifies keyboard order. Password setup, dashboard and newsletter-specific design work remain deferred. Stage 8.2.3 has not started.
+- Final verification passed 76 automated tests, 36 Chrome regression cases, two separate focused Chrome cases, lint, asset checks, the production build and the browser bundle credential scan. The screenshot index compares 11 matched pairs and includes a populated-ticker login capture. Desktop fonts and actual phone accessibility remain manual staging checks. Stage 8.2.2 is complete and ready for review before Stage 8.2.3.
+
+## Stage 8.2.3 Dashboard improvements
+
+- Addressed JRN-01 and ADM-01 with container-width cards for journalist articles, admin submissions and journalist management. Desktop table thresholds are 46rem, 48rem and 38rem. Shared action rendering preserves review, open and eligible delete behavior without duplicating requests. Journalist cards show existing editorial feedback and account cards show existing invitation or creation dates.
+- Addressed ADM-02 and the dashboard portion of GEN-01 with compact shared statistics, a smaller mobile date display, responsive filters, readable metadata and clearer action focus. All statistics and activity sections remain. Editor and review action styling retains existing validation, confirmations, processing and status rules.
+- Application files include `components/layout/dashboard-ui.jsx`, `components/journalist/ArticleList.jsx`, `JournalistDashboard.jsx`, `ArticleEditor.jsx`, `components/admin/AdminArticles.jsx` and `AdminDashboard.jsx`. Browser coverage includes the new `tests/browser/dashboard-ui.spec.js` and updates to `dashboards.spec.js` and `admin-approval-reversal.spec.js`.
+- Comparable fictional-data captures are stored in `.recovery/ui-improvements-8.2.3/`. The responsive checks cover 320, 375, 390, 430, 640, 768, 1024, 1280, 1440 and 1920px, including 320 × 568. Real-device ergonomics, deployed fonts and screen-reader behavior remain manual checks. Stage 8.2.4 has not started.
+- Final verification passed 76 automated tests, three focused Chrome cases, lint, asset checks, the production build and the bundle credential scan. The full Chrome run passed 37 of 38. The admin cross-tab logout case timed out waiting for the second tab redirect and passed on a targeted rerun in a fresh browser. No tests were skipped. The completed stage is ready for review before Stage 8.2.4.
+
+## Stage 8.2.5 Final UI/UX verification
+
+- Reviewed the public site, both dashboards, NewsSense and newsletter with the ten-width matrix and short phones. Preserved the restored homepage hero and approved footer. No application files changed.
+- Confirmed three existing usability issues for review. The journalist AI result controls stay below the fold after keyboard activation at 320 × 568. The mobile subscriber table hides Deactivate beyond its initial scroll area at 320–640px. The subscription anchor leaves the email field below the fold at 320–430px on a 568px-high viewport. Measured NewsSense and newsletter views showed no document-level horizontal overflow. The admin claims accordion opened with Enter and showed a focus outline.
+- All 76 automated tests and 38 Chrome regressions passed. Lint, asset checks and the production build passed. Cross-tab logout passed for both roles and the reported admin timeout did not recur.
+- Verification is complete. Stage 8.3 can proceed with the three findings documented for review. Actual-device zoom, screen readers and production fonts remain staging checks.
+
+## Stage 8.2.6 Final usability fixes
+
+- Added explicit keyboard navigation between journalist NewsSense results and the editor.
+- Added compact subscriber cards below 42rem of workspace width using the existing status and Deactivate handler. Wider workspaces retain the table.
+- Moved the Subscribe anchor to the form card so the existing sticky-header offset brings the email field into view.
+- Verified NewsSense keyboard navigation at 320 × 568 and subscriber cards and the Subscribe anchor at 320, 375, 390, 430 and 640px, all at 568px height. Verified the subscriber table at 1440px.
+- Seven focused Chrome cases passed across two runs. The initial run exposed two test setup errors. The NewsSense check needed to open the collapsed tools after resizing, and the Subscribe check needed to scope the email locator to the form card. Both passed on targeted rerun. Lint and the production build passed. Stage 8.3 remains pending.
+
+## Stage 8.3 Netlify production readiness
+
+- Added `app/robots.js` to advertise the configured sitemap and exclude dashboard, API and account paths from crawling. The existing sitemap and article metadata still use `FRONTEND_URL`. No UI or service integration changed.
+- The Next.js production build passed on Node.js 24. Focused lint and the isolated Chrome regression for public article metadata, visibility, sitemap and robots passed. Scanned 26 browser assets for exact configured secret values and found no matches. The Git index tracks only `.env.example` among environment files, and `.env.local` is ignored. Production links use the configured origin or relative paths. The npm advisory registry did not respond, so dependency advisory verification remains pending.
+- Reviewed the shared Atlas connection, signed one-hour sessions and Secure/HttpOnly cookies, server-only Gemini settings, and Gmail SMTP configuration. Public pages render dynamically. Measure Atlas cold starts and confirm SMTP fits the function deadline on Netlify. CSP remains report-only.
+- See the README for Node, OpenNext, runtime secret scopes, HTTPS, and staging checks. Netlify adapter execution, Atlas reachability, Gemini and Gmail SMTP from the hosted runtime still require staging verification.

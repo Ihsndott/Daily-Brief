@@ -1,3 +1,4 @@
+import { captureWorkspace } from "../fixtures/capture-workspace-ui.js";
 import fs from "node:fs";
 import { test, expect } from "@playwright/test";
 
@@ -10,6 +11,22 @@ const mailFor = (to, subject) => fs.readFileSync(".tmp-browser-newsletter.jsonl"
 const link = (message, action) => new URL(message.text.match(new RegExp(`http[^\\s]+/newsletter/${action}#token=[A-Za-z0-9_-]+`))[0]);
 const nextSubscription = page => page.waitForResponse(response =>
   new URL(response.url()).pathname === "/api/newsletter/subscribe" && response.request().method() === "POST");
+
+test("Subscribe anchor reveals the email field below the sticky header on short screens", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const width of [320, 375, 390, 430, 640]) {
+    await page.setViewportSize({ width, height: 568 });
+    await page.goto("/subscribe");
+    await page.getByRole("link", { name: "Subscribe to Newsletter" }).press("Enter");
+    await expect(page).toHaveURL(/#newsletter-form$/);
+    const input = page.locator("#newsletter-form").getByRole("textbox", { name: "Email Address" });
+    await expect(input).toBeInViewport({ ratio: 1 });
+    const header = await page.locator("[data-public-header]").boundingBox();
+    expect((await input.boundingBox()).y).toBeGreaterThanOrEqual(header.y + header.height);
+    await page.keyboard.press("Tab");
+    await expect(input).toBeFocused();
+  }
+});
 
 test("reader confirms, receives an admin campaign, and explicitly unsubscribes", async ({ page, request }) => {
   test.setTimeout(120000);
@@ -37,6 +54,7 @@ test("reader confirms, receives an admin campaign, and explicitly unsubscribes",
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/subscribe");
   const form = page.locator("#newsletter-form form");
+  await captureWorkspace(page.locator("#newsletter-form"), "public-newsletter");
   const legacyEmail = "browser-missing-consent@example.test";
   const legacy = await request.post("/api/newsletter/subscribe", { data: {
     email: legacyEmail, categories: ["Politics"], frequency: "Weekly",
@@ -93,6 +111,36 @@ test("reader confirms, receives an admin campaign, and explicitly unsubscribes",
   const workspace = page.getByRole("region", { name: "Newsletter workspace" });
   const subscriber = workspace.getByRole("row", { name: new RegExp(email) });
   await expect(subscriber).toContainText("active");
+  const subscribers = workspace.getByRole("region", { name: "Subscriber management" });
+  await subscribers.getByRole("searchbox", { name: "Search by email" }).fill("browser-teaser@example.test");
+  await subscribers.getByRole("button", { name: "Search", exact: true }).click();
+  await subscribers.getByLabel("Status").selectOption("pending");
+  const pending = subscribers.getByRole("row", { name: /browser-teaser@example.test/ });
+  await expect(pending).toContainText("pending");
+  const cards = subscribers.getByRole("list", { name: "Subscribers results" });
+  const card = cards.getByRole("listitem").filter({ hasText: "browser-teaser@example.test" });
+  const deactivate = card.getByRole("button", { name: "Deactivate browser-teaser@example.test" });
+  for (const width of [320, 375, 390, 430, 640]) {
+    await page.setViewportSize({ width, height: 568 });
+    await expect(card).toContainText("pending");
+    await expect(deactivate).toBeVisible();
+    await expect(pending).toBeHidden();
+    const action = await deactivate.boundingBox();
+    expect(action.x).toBeGreaterThanOrEqual(0);
+    expect(action.x + action.width).toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  page.once("dialog", dialog => dialog.dismiss());
+  await deactivate.click();
+  await expect(card).toContainText("pending");
+  page.once("dialog", dialog => dialog.accept());
+  await deactivate.click();
+  await subscribers.getByLabel("Status").selectOption("unsubscribed");
+  await expect(card).toContainText("unsubscribed");
+  await expect(deactivate).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(pending).toContainText("unsubscribed");
+  await expect(subscriber).toHaveCount(0);
   await workspace.getByRole("button", { name: "Campaigns", exact: true }).click();
   await workspace.getByRole("button", { name: "New Campaign" }).click();
   await workspace.getByRole("textbox", { name: "Email subject" }).fill(subject);
@@ -100,14 +148,26 @@ test("reader confirms, receives an admin campaign, and explicitly unsubscribes",
   await workspace.getByRole("checkbox", { name: title }).check();
   await workspace.getByRole("button", { name: "Save Draft" }).click();
   await expect(workspace.getByText("Newsletter draft saved.", { exact: true })).toBeVisible();
+  await workspace.getByRole("button", { name: "Campaigns", exact: true }).click();
+  await workspace.getByRole("button", { name: `Open ${subject}`, exact: true }).click();
+  await expect(workspace.getByRole("textbox", { name: "Email subject" })).toHaveValue(subject);
+  await workspace.getByRole("textbox", { name: "Newsletter introduction" }).fill("<p>An updated <strong>verified</strong> collection of Daily Brief news.</p>");
+  await workspace.getByRole("button", { name: "Save Draft" }).click();
+  await expect(workspace.getByText("Newsletter draft saved.", { exact: true })).toBeVisible();
   await workspace.getByRole("button", { name: "Preview Newsletter" }).click();
   const preview = workspace.getByRole("region", { name: "Newsletter preview" });
+  await expect(preview).toBeVisible();
+  await captureWorkspace(workspace.getByRole("region", { name: "Newsletter composer" }), "admin-newsletter");
   await expect(preview.getByRole("heading", { name: title })).toBeVisible();
   await expect(preview.locator("strong")).toHaveText("verified");
   await workspace.getByRole("textbox", { name: "Test email address" }).fill("browser-preview@example.test");
   await workspace.getByRole("button", { name: "Send Test Email" }).click();
   await expect(workspace.getByText("The mail server accepted the test email.", { exact: true })).toBeVisible();
   expect(mailFor("browser-preview@example.test", `[Test] ${subject}`).text).toContain(title);
+  expect(mailFor("browser-preview@example.test", `[Test] ${subject}`).text).toContain("An updated verified collection");
+  page.once("dialog", dialog => dialog.dismiss());
+  await workspace.getByRole("button", { name: "Send Newsletter", exact: true }).click();
+  expect(mailFor(email, subject)).toBeUndefined();
   page.once("dialog", dialog => dialog.accept());
   await workspace.getByRole("button", { name: "Send Newsletter", exact: true }).click();
   await expect(workspace.getByText("Campaign processing finished.", { exact: true })).toBeVisible();

@@ -1,9 +1,10 @@
 "use client";
 
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { sessionDeadline, sessionKeys, SESSION_EXPIRED_MESSAGE } from "@/lib/session-policy";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faEnvelope,
@@ -15,7 +16,7 @@ import {
   faShieldHalved,
 } from "@fortawesome/free-solid-svg-icons";
 
-function JournalistLogin() {
+function JournalistLogin({ expired }) {
   const router = useRouter();
 
   const [showPassword, setShowPassword] = useState(false);
@@ -23,9 +24,26 @@ function JournalistLogin() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [expiredInTab, setExpiredInTab] = useState(false);
+  const [showExpiry, setShowExpiry] = useState(true);
+
+  useEffect(() => {
+    // An expired browser cookie can be removed before the server sees a reload.
+    const timer = setTimeout(() => {
+      for (const key of Object.values(sessionKeys)) {
+        const deadline = sessionDeadline(sessionStorage.getItem(key));
+        if (deadline && deadline <= Date.now()) {
+          sessionStorage.removeItem(key);
+          setExpiredInTab(true);
+        }
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setShowExpiry(false);
     setError("");
     setLoading(true);
 
@@ -73,14 +91,14 @@ function JournalistLogin() {
   };
 
   return (
-    <main className="min-h-screen bg-[#F4F8FC] mt-4  flex flex-col">
+    <main className="flex flex-col bg-[#F4F8FC] md:mt-4 md:min-h-screen">
       {/* Top Navigation */}
       <header >
-        <div className="max-w-7xl mx-auto px-4 md:px-8 py-4 flex items-center justify-end">
+        <div className="max-w-7xl mx-auto px-4 py-2 md:px-8 md:py-4 flex items-center justify-end">
 
           <Link
             href="/"
-            className="text-xs sm:text-sm font-semibold text-[#304867] hover:text-[#E7192D] transition"
+            className="rounded text-xs font-semibold text-[#304867] transition hover:text-[#E7192D] focus-visible:outline-2 focus-visible:outline-offset-2 sm:text-sm"
           >
             <span className="hidden sm:inline">Back to </span>
             News Portal
@@ -90,78 +108,33 @@ function JournalistLogin() {
       </header>
 
       {/* Login Content */}
-      <section className="flex-1 flex items-center justify-center px-4 py-10 md:py-14">
+      <section className="flex-1 flex items-center justify-center px-4 pb-6 pt-1 md:py-14">
         <div className="w-full max-w-5xl grid grid-cols-1 md:grid-cols-2 bg-white rounded-xl overflow-hidden shadow-lg border border-[#E0E8F2]">
-          {/* Left Information Panel */}
-          <div className="relative bg-[#071B3B] text-white p-7 sm:p-10 md:p-12 flex flex-col justify-between min-h-[260px] md:min-h-[580px] overflow-hidden">
-            {/* Decorative Circles */}
-            <div className="absolute -top-20 -right-20 w-64 h-64 border border-white/10 rounded-full" />
-            <div className="absolute -top-10 -right-10 w-44 h-44 border border-white/10 rounded-full" />
-            <div className="absolute -bottom-28 -left-20 w-72 h-72 border border-white/10 rounded-full" />
-
-            <div className="relative z-10">
-              <span className="inline-block bg-[#E7192D] text-[10px] sm:text-xs tracking-widest font-bold px-3 py-2 rounded-sm uppercase">
-                Journalist Portal
-              </span>
-
-              <h2
-                className="text-3xl sm:text-4xl lg:text-[42px] font-bold leading-tight mt-7"
-                style={{ fontFamily: "'Georgia', serif" }}
-              >
-                Your stories.
-                <br />
-                Your voice.
-                <br />
-                <span className="text-[#E7192D]">Our world.</span>
-              </h2>
-
-              <p className="text-sm text-gray-300 leading-7 mt-5 max-w-sm">
-                Sign in to create compelling stories, submit articles for
-                editorial review and bring important news to our readers.
-              </p>
-            </div>
-
-            <div className="relative z-10 mt-10 border-t border-white/15 pt-6">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 shrink-0 rounded bg-white/10 flex items-center justify-center">
-                  <FontAwesomeIcon
-                    icon={faShieldHalved}
-                    className="text-[#E7192D] text-lg"
-                  />
-                </div>
-
-                <div>
-                  <h3 className="text-sm font-semibold">
-                    A trusted newsroom
-                  </h3>
-                  <p className="text-xs text-gray-400 leading-5 mt-1">
-                    Secure access for authorised Daily Brief newsroom staff.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Right Login Form */}
-          <div className="p-6 sm:p-10 md:p-12 flex flex-col justify-center">
-            <div className="mb-8">
-              <p className="text-[#E7192D] text-xs font-bold tracking-widest uppercase mb-3">
+          {/* Login form */}
+          <div className="p-4 sm:p-7 md:p-12 md:col-start-2 md:row-start-1 flex flex-col justify-center">
+            <div className="mb-3 md:mb-8">
+              <p className="text-[#E7192D] text-xs font-bold tracking-widest uppercase mb-1.5 md:mb-3">
                 Welcome Back
               </p>
 
               <h2
-                className="text-3xl font-bold text-[#071B3B]"
+                className="text-2xl font-bold text-[#071B3B] md:text-3xl"
                 style={{ fontFamily: "'Georgia', serif" }}
               >
                 Journalist Login
               </h2>
 
-              <p className="text-sm text-[#7185A2] mt-3 leading-6">
+              <p className="text-sm text-[#536782] mt-1.5 leading-5 md:mt-3 md:leading-6">
                 Enter your account details to access your journalist workspace.
               </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form onSubmit={handleSubmit} className="space-y-3 md:space-y-5">
+              {showExpiry && (expired || expiredInTab) && (
+                <p role="alert" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  {SESSION_EXPIRED_MESSAGE}
+                </p>
+              )}
               {/* Email */}
               <div>
                 <label
@@ -174,7 +147,7 @@ function JournalistLogin() {
                 <div className="relative">
                   <FontAwesomeIcon
                     icon={faEnvelope}
-                    className="absolute left-4 top-1/2 -translate-y-1/2 text-[#7185A2]"
+                    className="absolute left-4 top-1/2 -translate-y-1/2 text-[#536782]"
                   />
 
                   <input
@@ -185,7 +158,7 @@ function JournalistLogin() {
                     placeholder="you@example.com"
                     autoComplete="email"
                     required
-                    className="w-full h-12 pl-11 pr-4 text-sm text-[#071B3B] bg-[#F8FAFD] border border-[#DCE6F1] rounded-md outline-none focus:border-[#071B3B] focus:ring-2 focus:ring-[#071B3B]/10 transition"
+                    className="w-full h-12 pl-11 pr-4 text-sm text-[#071B3B] bg-[#F8FAFD] border border-[#DCE6F1] rounded-md outline-none focus:border-[#071B3B] focus:ring-2 focus:ring-[#536782] transition"
                   />
                 </div>
               </div>
@@ -204,7 +177,7 @@ function JournalistLogin() {
                 <div className="relative">
                   <FontAwesomeIcon
                     icon={faLock}
-                    className="absolute left-4 top-1/2 -translate-y-1/2 text-[#7185A2]"
+                    className="absolute left-4 top-1/2 -translate-y-1/2 text-[#536782]"
                   />
 
                   <input
@@ -215,14 +188,14 @@ function JournalistLogin() {
                     placeholder="Enter your password"
                     autoComplete="current-password"
                     required
-                    className="w-full h-12 pl-11 pr-12 text-sm text-[#071B3B] bg-[#F8FAFD] border border-[#DCE6F1] rounded-md outline-none focus:border-[#071B3B] focus:ring-2 focus:ring-[#071B3B]/10 transition"
+                    className="w-full h-12 pl-11 pr-12 text-sm text-[#071B3B] bg-[#F8FAFD] border border-[#DCE6F1] rounded-md outline-none focus:border-[#071B3B] focus:ring-2 focus:ring-[#536782] transition"
                   />
 
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-[#7185A2] hover:text-[#071B3B]"
+                    className="absolute right-0 top-0 grid size-12 place-items-center rounded-md text-[#536782] hover:text-[#071B3B] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[#536782]"
                   >
                     <FontAwesomeIcon
                       icon={showPassword ? faEyeSlash : faEye}
@@ -256,7 +229,7 @@ function JournalistLogin() {
               <button
                     type="submit"
                     disabled={loading}
-                    className="w-full h-12 flex items-center justify-center gap-3 bg-[#071B3B] hover:bg-[#E7192D] text-white text-sm font-semibold rounded-md transition-colors duration-300 disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="w-full h-12 flex items-center justify-center gap-3 bg-[#071B3B] hover:bg-[#E7192D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#071B3B] text-white text-sm font-semibold rounded-md transition-colors duration-300 disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     {loading ? "Signing In..." : "Sign In"}
                     {!loading && <FontAwesomeIcon icon={faArrowRight} />}
@@ -278,10 +251,60 @@ function JournalistLogin() {
             <div className="mt-7 text-center">
               <Link
                 href="/"
-                className="text-xs font-semibold text-[#7185A2] hover:text-[#E7192D] transition"
+                className="text-xs font-semibold text-[#536782] hover:text-[#E7192D] transition"
               >
                 <span className="mr-1">←</span> Return to Daily Brief
               </Link>
+            </div>
+          </div>
+
+          {/* Branding panel */}
+          <div className="relative bg-[#071B3B] text-white p-5 sm:p-7 md:p-12 md:col-start-1 md:row-start-1 flex flex-col justify-between md:min-h-[580px] overflow-hidden">
+            {/* Decorative Circles */}
+            <div className="absolute -top-20 -right-20 w-64 h-64 border border-white/10 rounded-full" />
+            <div className="absolute -top-10 -right-10 w-44 h-44 border border-white/10 rounded-full" />
+            <div className="absolute -bottom-28 -left-20 w-72 h-72 border border-white/10 rounded-full" />
+
+            <div className="relative z-10">
+              <span className="inline-block bg-[#E7192D] text-[10px] sm:text-xs tracking-widest font-bold px-3 py-2 rounded-sm uppercase">
+                Journalist Portal
+              </span>
+
+              <h2
+                className="text-3xl sm:text-4xl lg:text-[42px] font-bold leading-tight mt-4 md:mt-7"
+                style={{ fontFamily: "'Georgia', serif" }}
+              >
+                Your stories.
+                <br />
+                Your voice.
+                <br />
+                <span className="text-[#E7192D]">Our world.</span>
+              </h2>
+
+              <p className="text-sm text-gray-300 leading-7 mt-3 max-w-sm md:mt-5">
+                Sign in to create compelling stories, submit articles for
+                editorial review and bring important news to our readers.
+              </p>
+            </div>
+
+            <div className="relative z-10 mt-5 border-t border-white/15 pt-4 md:mt-10 md:pt-6">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 shrink-0 rounded bg-white/10 flex items-center justify-center">
+                  <FontAwesomeIcon
+                    icon={faShieldHalved}
+                    className="text-[#E7192D] text-lg"
+                  />
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-semibold">
+                    A trusted newsroom
+                  </h3>
+                  <p className="text-xs text-gray-400 leading-5 mt-1">
+                    Secure access for authorised Daily Brief newsroom staff.
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
         </div>

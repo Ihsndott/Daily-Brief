@@ -157,18 +157,20 @@ function Subscribe() {
 
       {/* Newsletter form */}
       <section
-        id="newsletter-form"
         className="bg-white border-y border-[#DCE6F1]"
       >
-        <div className="max-w-6xl mx-auto px-5 py-14 sm:py-16">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-start">
-            <div className="pt-2">
+        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-8">
+            <div className="rounded-xl border border-[#DCE6F1] bg-white p-4 sm:p-6">
+              <span className="mb-3 inline-grid size-12 place-items-center rounded-xl bg-red-50 text-xl text-[#E7192D]">
+                <FontAwesomeIcon icon={faEnvelope} aria-hidden="true" />
+              </span>
               <p className="text-[#E7192D] text-xs font-bold uppercase tracking-[0.2em]">
                 Stay in the Loop
               </p>
 
               <h2
-                className="text-3xl sm:text-4xl font-bold text-[#071B3B] mt-4 leading-tight"
+                className="mt-2 text-2xl font-bold leading-tight text-[#071B3B] sm:text-3xl"
                 style={{ fontFamily: "Georgia, serif" }}
               >
                 Good journalism.
@@ -176,13 +178,13 @@ function Subscribe() {
                 Delivered to you.
               </h2>
 
-              <p className="text-sm text-[#7185A2] leading-7 mt-5">
+              <p className="mt-3 text-sm leading-6 text-[#456080]">
                 Sign up for the Daily Brief newsletter and receive curated
                 updates on the topics you care about. Choose how often you
                 would like to hear from us.
               </p>
 
-              <div className="mt-8 space-y-4">
+              <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
                 {[
                   "News updates delivered by email",
                   "Select your preferred news categories",
@@ -202,15 +204,17 @@ function Subscribe() {
               </div>
             </div>
 
-            <div className="bg-[#F4F8FC] border border-[#DCE6F1] rounded-xl p-5 sm:p-8">
+            <section id="newsletter-form" aria-labelledby="newsletter-heading" tabIndex={-1}
+              className="min-w-0 scroll-mt-3 rounded-xl border border-[#DCE6F1] bg-[#F4F8FC] p-4 shadow-sm focus-visible:outline-2 focus-visible:outline-[#174A8B] sm:p-6">
               <h3
+                id="newsletter-heading"
                 className="text-2xl font-bold text-[#071B3B]"
                 style={{ fontFamily: "Georgia, serif" }}
               >
                 Join our newsletter
               </h3>
 
-              <p className="text-sm text-[#7185A2] mt-2 mb-6">
+              <p className="mb-4 mt-2 text-sm text-[#456080]">
                 Fill in your details to personalise your news updates.
               </p>
 
@@ -332,7 +336,7 @@ function Subscribe() {
                   Daily Brief. You can unsubscribe at any time.
                 </p>
               </form>
-            </div>
+            </section>
           </div>
         </div>
       </section>

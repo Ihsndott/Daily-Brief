@@ -85,7 +85,10 @@ function ManagementList({ request, tab, revision, onOpen, refresh }) {
   }
   const columns = subscribers ? ["Email", "Status", "Subscribed", "Confirmed", "Unsubscribed", "Actions"]
     : ["Subject", "Status", "Created", "Processed", "SMTP accepted", "Failed", "Actions"];
-  return <section className={articlePanel} aria-label={subscribers ? "Subscriber management" : "Campaign management"}>
+  const deactivateAction = row => row.status !== "unsubscribed" && <button type="button" disabled={busy}
+    className="min-h-11 rounded px-2 font-semibold text-[#8F0628] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+    onClick={() => void deactivate(row.id)} aria-label={`Deactivate ${row.email}`}>Deactivate</button>;
+  return <section className={`${articlePanel} @container`} aria-label={subscribers ? "Subscriber management" : "Campaign management"}>
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E0E8F2] p-4">
       <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); setFilters({ ...filters, q: search.trim(), page: 1 }); }}>
         <label className="text-sm font-semibold">{subscribers ? "Search by email" : "Search by subject"}
@@ -104,7 +107,22 @@ function ManagementList({ request, tab, revision, onOpen, refresh }) {
     {notice && <p role="status" className="p-4 text-sm">{notice}</p>}
     {error && <p role="alert" className="p-4 text-sm text-[#8F0628]">{error}</p>}
     <ResultState {...result} label={name} retry={refresh} />
-    {result.data && (records.length ? <div className="overflow-x-auto" role="region" aria-label={`${tab} results`} tabIndex={0}>
+    {result.data && subscribers && records.length > 0 && <ul aria-label="Subscribers results"
+      className="divide-y divide-[#E0E8F2] @min-[42rem]:hidden">
+      {records.map(row => <li key={row.id} className="space-y-2 p-3 text-sm">
+        <p className="font-semibold [overflow-wrap:anywhere]">{row.email}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="rounded bg-[#EDF3F9] px-2 py-1 text-xs font-semibold capitalize">{statusName(row.status)}</span>
+          {deactivateAction(row)}
+        </div>
+        <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#536782]">
+          <div><dt>Subscribed</dt><dd>{date(row.subscribedAt)}</dd></div>
+          {row.confirmedAt && <div><dt>Confirmed</dt><dd>{date(row.confirmedAt)}</dd></div>}
+          {row.unsubscribedAt && <div><dt>Unsubscribed</dt><dd>{date(row.unsubscribedAt)}</dd></div>}
+        </dl>
+      </li>)}
+    </ul>}
+    {result.data && (records.length ? <div className={`overflow-x-auto ${subscribers ? "hidden @min-[42rem]:block" : ""}`} role="region" aria-label={`${tab} results`} tabIndex={0}>
       <table className="w-full min-w-[650px] text-left text-sm">
         <thead className="bg-[#F4F8FC]"><tr>{columns.map(label => <th key={label} scope="col" className="p-3 text-xs">{label}</th>)}</tr></thead>
         <tbody className="divide-y divide-[#E0E8F2]">{records.map(row => <tr key={row.id}>
@@ -112,7 +130,7 @@ function ManagementList({ request, tab, revision, onOpen, refresh }) {
           <td className="p-3 capitalize">{statusName(row.status)}</td>
           {subscribers ? <>
             <td className="p-3">{date(row.subscribedAt)}</td><td className="p-3">{date(row.confirmedAt)}</td><td className="p-3">{date(row.unsubscribedAt)}</td>
-            <td className="p-3">{row.status !== "unsubscribed" && <button type="button" disabled={busy} className="font-semibold text-[#8F0628] hover:underline" onClick={() => void deactivate(row.id)} aria-label={`Deactivate ${row.email}`}>Deactivate</button>}</td>
+            <td className="p-3">{deactivateAction(row)}</td>
           </> : <>
             <td className="p-3">{date(row.createdAt)}</td><td className="p-3">{date(row.sentAt)}</td><td className="p-3">{row.successCount}</td><td className="p-3">{row.failureCount}</td>
             <td className="p-3"><button type="button" aria-label={`Open ${row.subject}`} className="font-semibold text-[#174A8B] hover:underline" onClick={() => onOpen(row.id)}>Open</button></td>
@@ -221,19 +239,24 @@ function CampaignForm({ request, initial, refresh }) {
     });
   }
 
-  return <div className="space-y-4">
-    <h2 className="text-xl font-bold" style={{ fontFamily: "Georgia, serif" }}>{campaign ? "Newsletter campaign" : "Compose newsletter"}</h2>
-    {campaign && <p className="text-sm capitalize" aria-label="Campaign status">{statusName(campaign.status)}</p>}
+  return <div className="@container/campaign space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#071B3B] p-3 text-white">
+      <h2 className="text-lg font-bold" style={{ fontFamily: "Georgia, serif" }}>{campaign ? "Newsletter campaign" : "Compose newsletter"}</h2>
+      {campaign && <p className="rounded-md bg-white/15 px-2 py-1 text-xs font-semibold capitalize" aria-label="Campaign status">{statusName(campaign.status)}</p>}
+    </div>
     {notice && <p role="status" className="rounded bg-[#F4F8FC] p-3 text-sm">{notice}</p>}
     {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-[#8F0628]">{error}</p>}
-    <fieldset disabled={!editable || busy} className="space-y-3">
+    <fieldset disabled={!editable || busy} className="grid min-w-0 items-start gap-3 @min-[40rem]/campaign:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="min-w-0 space-y-3 rounded-lg border border-[#DCE6F1] bg-[#F8FAFD] p-3">
+      <h3 className="text-sm font-bold">Campaign content</h3>
       <label className="block text-sm font-semibold">Email subject
         <input className={articleField} maxLength={150} value={subject} onChange={event => setSubject(event.target.value)} />
       </label>
       <label className="block text-sm font-semibold">Newsletter introduction
         <textarea className={articleField} rows={5} maxLength={12000} value={content} onChange={event => setContent(event.target.value)} />
       </label>
-      {editable && <div className="rounded-lg border border-[#DCE6F1] p-3">
+      </div>
+      {editable && <div className="min-w-0 rounded-lg border border-[#DCE6F1] bg-[#F8FAFD] p-3">
         <h3 className="mb-2 text-sm font-semibold">Published articles</h3>
         <form onSubmit={event => { event.preventDefault(); setQuery(search.trim()); }} className="flex items-end gap-2">
           <label className="min-w-0 flex-1 text-sm">Search published titles
@@ -256,29 +279,37 @@ function CampaignForm({ request, initial, refresh }) {
         {editable && <button type="button" disabled={busy} className="ml-2 text-[#8F0628] underline" aria-label={`Remove ${title}`} onClick={() => toggle({ id })}>Remove</button>}
       </li>)}
     </ul>}
-    <div className="flex flex-wrap gap-2">
-      {editable && <button type="button" className={primaryArticleButton} disabled={busy || !dirty} onClick={save}>Save Draft</button>}
+    <div className="grid items-start gap-3 @min-[40rem]/campaign:grid-cols-2">
+    <section className="space-y-2 rounded-lg border border-[#DCE6F1] bg-[#F8FAFD] p-3">
+      <h3 className="text-sm font-bold">Draft &amp; preview</h3>
+      <div className="flex flex-wrap gap-2">
+      {editable && <button type="button" className={articleButton} disabled={busy || !dirty} onClick={save}>Save Draft</button>}
       {campaign && <button type="button" className={articleButton} disabled={busy || (editable && dirty)} onClick={() => void action(async signal => {
         await load(campaign.id, signal);
         setPreview(true);
       })}>Preview Newsletter</button>}
-      {campaign && (editable || campaign.status === "sending") && <button type="button" className={primaryArticleButton} disabled={busy || (editable && dirty)} onClick={send}>
-        {campaign.status === "sending" ? "Continue Sending" : "Send Newsletter"}
-      </button>}
-    </div>
-    {busy && <p role="status" className="text-sm">Processing newsletter…</p>}
-    {campaign && !dirty && <form className="flex max-w-lg flex-wrap items-end gap-2" onSubmit={event => {
+      </div>
+    </section>
+    {campaign && ((editable || campaign.status === "sending") || !dirty) && <section className="space-y-3 rounded-lg border border-[#DCE6F1] bg-[#F8FAFD] p-3">
+    <h3 className="text-sm font-bold">Email delivery</h3>
+    {!dirty && <form className="flex min-w-0 flex-wrap items-end gap-2" onSubmit={event => {
       event.preventDefault();
       void action(async signal => {
         const response = await request(`${root}/campaigns/${campaign.id}/test`, { method: "POST", signal, body: { email: testAddress } });
         setNotice(response.message);
       });
     }}>
-      <label className="min-w-0 flex-1 text-sm font-semibold">Test email address
+      <label className="min-w-0 basis-full text-sm font-semibold">Test email address
         <input type="email" required maxLength={254} value={testAddress} onChange={event => setTestAddress(event.target.value)} className={articleField} />
       </label>
       <button className={articleButton} disabled={busy}>Send Test Email</button>
     </form>}
+    {(editable || campaign.status === "sending") && <button type="button" className={primaryArticleButton} disabled={busy || (editable && dirty)} onClick={send}>
+      {campaign.status === "sending" ? "Continue Sending" : "Send Newsletter"}
+    </button>}
+    </section>}
+    </div>
+    {busy && <p role="status" className="text-sm">Processing newsletter…</p>}
     {preview && details && <section aria-label="Newsletter preview" className="rounded-lg border border-[#DCE6F1] bg-[#F4F8FC] p-4 [overflow-wrap:anywhere]">
       <p className="text-sm font-bold uppercase text-[#E7192D]">Daily Brief</p>
       <h3 className="mb-3 text-xl font-bold">{details.campaign.subject}</h3>

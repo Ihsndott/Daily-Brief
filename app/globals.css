@@ -7,28 +7,41 @@ html {
 }
 
 .breaking-news-viewport {
-  container-type: inline-size;
   overflow-x: auto;
   scrollbar-width: none;
 }
 
-@supports (width: 1cqw) {
-  @media (prefers-reduced-motion: no-preference) {
-    .breaking-news-viewport:not(:has(:focus-visible)) {
-      overflow-x: hidden;
-    }
+.breaking-news-copy {
+  display: none;
+}
 
-    .breaking-news-viewport:not(:has(:focus-visible)) .breaking-news-track {
-      animation: breaking-news-scroll 15s linear infinite alternate;
-    }
+.breaking-news-seam {
+  visibility: hidden;
+}
 
-    .breaking-news-viewport:hover .breaking-news-track {
-      animation-play-state: paused;
-    }
+@media (prefers-reduced-motion: no-preference) {
+  .breaking-news-viewport:not(:has(:focus-visible)):has([data-loop="ready"]) {
+    overflow-x: hidden;
+  }
+
+  .breaking-news-viewport:not(:has(:focus-visible)) [data-loop="ready"] {
+    animation: breaking-news-scroll var(--ticker-duration) linear infinite;
+  }
+
+  .breaking-news-viewport:not(:has(:focus-visible)) [data-loop="ready"] .breaking-news-copy {
+    display: flex;
+  }
+
+  .breaking-news-viewport:not(:has(:focus-visible)) [data-loop="ready"] .breaking-news-seam {
+    visibility: visible;
+  }
+
+  .breaking-news-viewport:hover .breaking-news-track {
+    animation-play-state: paused;
   }
 }
 
 @keyframes breaking-news-scroll {
   from { transform: translateX(0); }
-  to { transform: translateX(min(0px, calc(100cqw - 100%))); }
+  to { transform: translateX(-50%); }
 }

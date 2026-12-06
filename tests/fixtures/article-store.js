@@ -64,13 +64,13 @@ Article.create = async values => {
 Article.find = filter => query(() => rows.filter(row => matches(row, filter)));
 Article.findOne = filter => query(() => rows.find(row => matches(row, filter)) || null);
 Article.countDocuments = async filter => rows.filter(row => matches(row, filter)).length;
-Article.findOneAndUpdate = (filter, update) => query(() => {
+Article.findOneAndUpdate = (filter, update, options) => query(() => {
   // Exercise Mongoose's strict update casting before applying the in-memory write.
   new Article.Query({}, {}, Article, Article.collection)._castUpdate(structuredClone(update));
   const row = rows.find(row => matches(row, filter));
   if (!row) return null;
   if (update.$set.slug && rows.some(other => other._id !== row._id && other.slug === update.$set.slug)) throw Object.assign(new Error("Duplicate"), { code: 11000 });
-  Object.assign(row, update.$set, { updatedAt: new Date() }); return row;
+  Object.assign(row, update.$set, options?.timestamps === false ? {} : { updatedAt: new Date() }); return row;
 });
 Article.findOneAndDelete = filter => query(() => {
   const index = rows.findIndex(row => matches(row, filter));
