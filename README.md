@@ -5,12 +5,24 @@ Developed by Fathima Ihsana
 
 Daily Brief is a news portal covering Sri Lanka and international affairs. It is a single full-stack **Next.js App Router application**, migrated from the original Vite/React frontend and Express API. The existing page designs, content, Tailwind classes, icons, images and account workflows are retained.
 
-## Stack
+## Production status
 
-- Next.js 16, React 19, JavaScript/JSX (no TypeScript application code).
-- Tailwind CSS 4 through the PostCSS plugin; Font Awesome icons.
-- MongoDB Atlas and Mongoose, JWT (`jsonwebtoken`), bcryptjs.
-- Nodemailer with the original Gmail transport.
+Daily Brief development, Netlify deployment, and live functionality testing are complete. Live testing was confirmed by the project owner.
+
+**Deployment URL** — [dailybrief-lk.netlify.app](https://dailybrief-lk.netlify.app/).
+
+**Database permissions** — the production database is `test` on `DailyBriefCluster`. The runtime user has `readWrite@test`, with resource access restricted to `DailyBriefCluster`.
+
+**Network security limitation** — the Atlas IP access list allows `0.0.0.0/0`, so connections can originate from any IPv4 address. Database authentication and the scoped role still apply. Restrict the allowlist when stable deployment egress or private connectivity is available.
+
+**Maintenance** — keep dependencies and the Netlify runtime current, monitor Atlas backups and function errors, review Gemini and Gmail quotas, and rotate server credentials with a plan for existing sessions and newsletter links. Keep deploy previews on isolated credentials and data.
+
+## Final technology stack
+
+- Next.js 16 App Router, React 19, JavaScript/JSX and Node.js 24 on Netlify via OpenNext.
+- Tailwind CSS 4 with PostCSS, Font Awesome, Lucide React and Tiptap.
+- MongoDB Atlas and Mongoose, JWT (`jsonwebtoken`) and bcryptjs.
+- Google Gemini via the server-side `@google/genai` SDK and Gmail SMTP via Nodemailer.
 - ESLint and Playwright for development checks.
 
 ## Structure

@@ -294,6 +294,15 @@ Local migration only: no deployment, push, real test emails, production account 
 
 ## Stage 8.3 Netlify production readiness
 
+- [x] Daily Brief development completed.
+- [x] Netlify production deployment completed, as confirmed by the project owner.
+- [x] Live functionality testing completed, as confirmed by the project owner.
+- **Deployment URL** — [dailybrief-lk.netlify.app](https://dailybrief-lk.netlify.app/).
+- **Final stack** — Next.js 16 App Router, React 19, JavaScript/JSX, Node.js 24, Netlify OpenNext, Tailwind CSS 4, Tiptap, MongoDB Atlas/Mongoose, JWT/bcryptjs, Google Gemini and Nodemailer/Gmail SMTP.
+- **Database restrictions** — the production database is `test` on `DailyBriefCluster`. The runtime user has `readWrite@test`, and resource access is restricted to `DailyBriefCluster`.
+- **Network security limitation** — Atlas allows `0.0.0.0/0`, so any IPv4 address can attempt a connection. Authentication and role restrictions still apply. Narrow the allowlist when stable deployment egress or private connectivity is available.
+- **Maintenance** — monitor backups, function errors and provider quotas, keep dependencies patched, and keep preview credentials separate.
+
 - Added `app/robots.js` to advertise the configured sitemap and exclude dashboard, API and account paths from crawling. The existing sitemap and article metadata still use `FRONTEND_URL`. No UI or service integration changed.
 - The Next.js production build passed on Node.js 24. Focused lint and the isolated Chrome regression for public article metadata, visibility, sitemap and robots passed. Scanned 26 browser assets for exact configured secret values and found no matches. The Git index tracks only `.env.example` among environment files, and `.env.local` is ignored. Production links use the configured origin or relative paths. The npm advisory registry did not respond, so dependency advisory verification remains pending.
 - Reviewed the shared Atlas connection, signed one-hour sessions and Secure/HttpOnly cookies, server-only Gemini settings, and Gmail SMTP configuration. Public pages render dynamically. Measure Atlas cold starts and confirm SMTP fits the function deadline on Netlify. CSP remains report-only.
